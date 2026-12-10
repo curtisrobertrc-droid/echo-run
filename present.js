@@ -21,7 +21,7 @@
     '  float light = lamp(uL0)+lamp(uL1)+lamp(uL2)+lamp(uL3)+lamp(uL4)+lamp(uL5)+lamp(uL6)+lamp(uL7);',
     '  light = clamp(light, 0.0, 1.15);',
     '  vec3 col = c.rgb * mix(uAmbient * 1.45, vec3(1.12, 1.04, 0.96), max(light, 0.38));',
-    '  if (uQuality > 0.5) {',
+    '  if (uQuality > 1.5) {',
     '    vec2 px = vec2(0.0024, 0.0042);',
     '    vec3 s = texture2D(uMainSampler, outTexCoord + vec2(px.x, 0.0)).rgb;',
     '    s += texture2D(uMainSampler, outTexCoord - vec2(px.x, 0.0)).rgb;',
@@ -99,22 +99,72 @@
     return key;
   }
 
+  function paintChain(scene) {
+    if (scene.textures.exists('chain')) return;
+    var c = scene.textures.createCanvas('chain', 16, 128), g = c.getContext();
+    g.strokeStyle = '#140e0a'; g.lineWidth = 2;
+    for (var i = 0; i < 8; i++) {
+      g.beginPath(); g.ellipse(8, 8 + i * 16, 5, 7, i % 2 ? 0.4 : -0.4, 0, Math.PI * 2); g.stroke();
+    }
+    c.refresh();
+  }
+  function paintVine(scene) {
+    if (scene.textures.exists('vine')) return;
+    var c = scene.textures.createCanvas('vine', 48, 160), g = c.getContext();
+    g.strokeStyle = '#0c1810'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(24, 0);
+    for (var y = 0; y <= 160; y += 8) g.lineTo(24 + Math.sin(y * 0.08) * 10, y);
+    g.stroke();
+    g.fillStyle = '#143222';
+    for (var i = 0; i < 7; i++) { g.beginPath(); g.ellipse(24 + Math.sin(i) * 12, 18 + i * 20, 7, 3, i, 0, Math.PI * 2); g.fill(); }
+    c.refresh();
+  }
+  var FOG_TINT = { nave: 0x6a5888, forge: 0x8a4030, spire: 0x4050a0, well: 0x1a7068 };
   function dress(scene, theme, menu, L) {
-    paintMoon(scene);
+    paintMoon(scene); paintChain(scene); paintVine(scene);
     var key = paintRuins(scene, theme);
     var vw = menu ? 960 : (L ? L.pw : 960);
     var vh = menu ? 540 : (L ? L.ph : 540);
-    if (!menu && theme !== 'forge') {
-      var moon = scene.add.image(vw * 0.72, 36, 'moon').setScrollFactor(0.05).setDepth(-99).setScale(theme === 'well' ? 0.7 : 0.55).setAlpha(theme === 'well' ? 0.85 : 0.55);
-      scene.tweens.add({ targets: moon, y: moon.y + 6, duration: 5000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    var q = (root.EchoUI && root.EchoUI.quality != null) ? root.EchoUI.quality : 2;
+    // Far: moon and a colour wash, barely moving.
+    if (theme !== 'forge') {
+      var moon = scene.add.image(vw * 0.72, menu ? 80 : 28, 'moon').setScrollFactor(menu ? 0 : 0.04).setDepth(-99).setScale(theme === 'well' ? 0.85 : 0.6).setAlpha(theme === 'well' ? 0.9 : 0.5);
+      scene.tweens.add({ targets: moon, y: moon.y + 8, duration: 5200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    var ruins = scene.add.tileSprite(0, (menu ? 180 : 8), (menu ? 960 : vw) / (menu ? 2 : 1), 200, key)
-      .setOrigin(0).setScrollFactor(menu ? 0 : 0.18).setDepth(-94).setAlpha(theme === 'well' ? 0.85 : 0.55).setScale(menu ? 2 : 1);
-    if (menu) ruins.setScale(1.4);
-    if (theme === 'well') {
-      var shine = scene.add.rectangle(vw / 2, (L ? L.ph - 18 : vh - 40), vw, 10, 0x7ee0d0, 0.18).setDepth(-72).setScrollFactor(0.4);
-      scene.tweens.add({ targets: shine, alpha: 0.05, duration: 1600, yoyo: true, repeat: -1 });
+    // Mid: ruined skyline, faded toward the sky colour so it sits back.
+    var ruins = scene.add.tileSprite(0, menu ? 200 : 4, (menu ? 960 : vw), 200, key)
+      .setOrigin(0).setScrollFactor(menu ? 0 : 0.12).setDepth(-96).setAlpha(0.45).setTint(FOG_TINT[theme] || 0x6a5888);
+    if (menu) ruins.setScale(1.2);
+    // Soft fog volumes: blobs, not a band across the frame.
+    var puffs = [];
+    if (q > 0) {
+      var n = q > 1 ? 5 : 3;
+      for (var i = 0; i < n; i++) {
+        var puff = scene.add.image((vw / n) * i + 40, (menu ? 200 : vh * 0.45) + (i % 3) * 28, 'glow')
+          .setScrollFactor(menu ? 0 : 0.22 + (i % 3) * 0.08).setDepth(-62).setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(FOG_TINT[theme] || 0x8870a8).setAlpha(0.07).setScale(2.4 + (i % 3) * 0.6, 1.1);
+        scene.tweens.add({ targets: puff, x: puff.x + 36, alpha: 0.03, duration: 7000 + i * 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        puffs.push(puff);
+      }
     }
+    // Foreground silhouettes pass in front of the knight. Kept to the edges.
+    var front = [];
+    if (q > 0 && L) {
+      var props = theme === 'forge' ? 'chain' : theme === 'nave' || theme === 'well' ? 'vine' : 'chain';
+      var spots = [18, L.pw - 28, L.pw * 0.5];
+      spots.forEach(function (x, i) {
+        if (i === 2 && q < 2) return;
+        var img = scene.add.image(x, 0, i === 2 && theme !== 'forge' ? 'vine' : props).setOrigin(0.5, 0).setScrollFactor(1.12).setDepth(55).setAlpha(0.72).setScale(i === 1 ? -1 : 1, 1.1);
+        if (theme === 'spire') img.setTexture('chain').setAlpha(0.55);
+        scene.tweens.add({ targets: img, angle: i % 2 ? 2.5 : -2.5, duration: 2800 + i * 400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        front.push(img);
+      });
+      // A near pillar, darker and larger, just off the play.
+      var pilX = (L.exit && L.exit.x > L.pw * 0.55) ? 10 : L.pw - 10;
+      var pil = scene.add.image(pilX, L.ph, 'column').setOrigin(0.5, 1).setScrollFactor(1.08).setDepth(54).setTint(0x05030a).setAlpha(0.75).setScale(1.15);
+      front.push(pil);
+    }
+    scene._atmo = { puffs: puffs, front: front, ruins: ruins };
     return ruins;
   }
 
@@ -135,9 +185,11 @@
     var cam = scene.cameras.main, wv = cam.worldView;
     var theme = scene.theme || 'nave';
     var amb = AMBIENT[theme] || AMBIENT.nave;
+    var q = (root.EchoUI && root.EchoUI.quality != null) ? root.EchoUI.quality : 2;
     var lights = [];
     function add(x, y, rad) {
-      if (lights.length >= 8 || !wv.width) return;
+      var cap = q <= 0 ? 3 : q < 2 ? 5 : 8;
+      if (lights.length >= cap || !wv.width) return;
       var ux = (x - wv.x) / wv.width, uy = (y - wv.y) / wv.height;
       if (ux < -0.25 || ux > 1.25 || uy < -0.25 || uy > 1.25) return;
       lights.push([ux, uy, rad]);

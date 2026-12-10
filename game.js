@@ -255,12 +255,11 @@
           onYoyo: function (tw, t) { t.flipX = !t.flipX; }, onRepeat: function (tw, t) { t.flipX = !t.flipX; } });
       }
     }
-    if (theme !== 'spire') scene.add.image(ox(0) - 1, oy(0) - 1, 'topshade').setOrigin(0).setScrollFactor(0).setDisplaySize(vw + 2, vh * 0.8).setDepth(-75);
     var moteTint = theme === 'forge' ? [0xffb060, 0xff7030] : theme === 'well' ? [0x9aefe0, 0x3ec8b0] : theme === 'spire' ? [0xc8d8ff, 0x8ff3ff] : [0xcdb8ff, 0x8ff3ff];
     var mz = scene.add.particles(0, 0, 'pix', {
       x: { min: 0, max: pw }, y: { min: menu ? VH * 0.3 : 0, max: ph },
       lifespan: 6000, speedY: theme === 'forge' ? { min: -22, max: -8 } : { min: -6, max: 4 }, speedX: { min: -6, max: 6 },
-      scale: { start: menu ? 0.6 : 0.3, end: 0 }, alpha: { start: 0.7, end: 0 }, quantity: 1, frequency: theme === 'forge' ? 90 : 160,
+      scale: { start: menu ? 0.6 : 0.3, end: 0 }, alpha: { start: 0.7, end: 0 }, quantity: 1, frequency: (UI.quality > 1 ? (theme === 'forge' ? 70 : 120) : 240), maxParticles: UI.quality > 1 ? 36 : 16,
       tint: moteTint, blendMode: 'ADD'
     }).setDepth(-70);
     if (menu) mz.setScrollFactor(0);
@@ -271,7 +270,7 @@
 
   // ---------------- helpers for the level renderer ----------------
   function hsh(x, y) { var h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return (h ^ (h >>> 16)) >>> 0; }
-  var THEME_MUL = { nave: [1, 1, 1], forge: [1.08, 0.84, 0.72], spire: [0.86, 0.92, 1.08], well: [0.72, 1.02, 0.96] };
+  var THEME_MUL = { nave: [0.82, 0.74, 1.12], forge: [1.22, 0.7, 0.48], spire: [0.66, 0.78, 1.22], well: [0.5, 1.0, 0.92] };
   function shade(v, theme) {
     var m = THEME_MUL[theme], r = Math.min(255, Math.round(255 * v * m[0])), g = Math.min(255, Math.round(255 * v * m[1])), b = Math.min(255, Math.round(255 * v * m[2]));
     return (r << 16) | (g << 8) | b;
@@ -286,15 +285,95 @@
   }
   function heroFrame(st, t) {
     switch (st) {
-      case 'idle': return Math.floor(t / 8) % 4;
-      case 'run': return 4 + Math.floor(t / 4) % 12;
-      case 'rise': return t < 4 ? 17 : 18;
+      case 'idle': return Math.floor(t / 10) % 4;
+      case 'run': return 4 + Math.floor(t / 3) % 12;
+      case 'rise': return t < 3 ? 16 : (t < 7 ? 17 : 18);
       case 'apex': return 19;
-      case 'fall': return 20;
-      case 'kneel': return 26;
-      case 'dead': return 22;
+      case 'fall': return t < 4 ? 19 : 20;
+      case 'kneel': return 24 + Math.min(2, Math.floor(t / 4));
+      case 'dead': return 21 + Math.min(2, Math.floor(t / 4));
     }
     return 0;
+  }
+  function makeCape(scene, depth) {
+    var nodes = [];
+    for (var i = 0; i < 7; i++) nodes.push({ x: 0, y: 0, px: 0, py: 0 });
+    return { nodes: nodes, g: scene.add.graphics().setDepth(depth) };
+  }
+  function stepCape(cape, ax, ay, wind, rest) {
+    rest = rest || 3.6;
+    var n = cape.nodes;
+    n[0].x = ax; n[0].y = ay; n[0].px = ax; n[0].py = ay;
+    for (var i = 1; i < n.length; i++) {
+      var p = n[i];
+      var vx = (p.x - p.px) * 0.82 + wind;
+      var vy = (p.y - p.py) * 0.82 + rest * 0.06;
+      p.px = p.x; p.py = p.y;
+      p.x += vx; p.y += vy;
+      var prev = n[i - 1];
+      var dx = p.x - prev.x, dy = p.y - prev.y;
+      var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      p.x -= dx / dist * (dist - rest);
+      p.y -= dy / dist * (dist - rest);
+    }
+  }
+  function drawCape(cape, color, width) {
+    width = width || 2.2;
+    var g = cape.g, n = cape.nodes;
+    g.clear();
+    if (!n.length) return;
+    g.fillStyle(color, 0.92);
+    g.beginPath();
+    g.moveTo(n[0].x, n[0].y - width);
+    for (var i = 1; i < n.length; i++) g.lineTo(n[i].x - width * 0.15 * i, n[i].y);
+    for (var j = n.length - 1; j >= 0; j--) g.lineTo(n[j].x + width + j * width * 0.18, n[j].y);
+    g.closePath();
+    g.fillPath();
+  }
+  function drawBell(g, z, state, t) {
+    var cx = z.x + z.w / 2, base = z.y + z.h;
+    var swing = state === 'live' ? 0.7 : state === 'warn' ? Math.sin(t / 45) * 0.45 : Math.sin(t / 480) * 0.08;
+    var bx = cx + Math.sin(swing) * 22, by = z.y - 36;
+    var hang = z.y - 58;
+    g.lineStyle(2, 0x6a5c48, 1);
+    var steps = 5;
+    for (var s = 0; s < steps; s++) {
+      var u = s / steps, px = cx + (bx - cx) * u, py = hang + (by - 12 - hang) * u;
+      g.strokeCircle(px, py, 2.2);
+    }
+    g.fillStyle(0xe6d3a4, 1);
+    g.fillEllipse(bx, by - 2, 16, 8);
+    g.fillStyle(0xc4a56a, 1);
+    g.beginPath();
+    g.moveTo(bx - 7, by);
+    g.lineTo(bx - 16, by + 20);
+    g.lineTo(bx + 16, by + 20);
+    g.lineTo(bx + 7, by);
+    g.closePath();
+    g.fillPath();
+    g.fillStyle(0x8a7048, 1);
+    g.fillRect(bx - 16, by + 18, 32, 4);
+    g.fillStyle(0xf4e6c0, 1);
+    g.fillCircle(bx + Math.sin(swing) * 4, by + 26, 3);
+    g.fillStyle(0x1a3a44, 1);
+    g.fillRect(z.x + 4, base - 18, 6, 18);
+    g.fillRect(z.x + z.w - 10, base - 20, 6, 20);
+    g.fillStyle(0x12383e, 0.8);
+    g.fillEllipse(cx, base - 4, z.w * 0.95, 14);
+    g.lineStyle(1, 0x7ee0c8, 0.45);
+    g.strokeEllipse(cx, base - 4, z.w * 0.55, 8);
+    if (state === 'warn') {
+      g.lineStyle(2, 0x9af0dc, 0.45 + 0.3 * Math.sin(t / 40));
+      g.strokeEllipse(cx, base - 6, z.w * 0.7, 10);
+      g.strokeEllipse(cx, base - 8, z.w * 1.05, 14);
+    } else if (state === 'live') {
+      g.fillStyle(0xe8fff8, 0.4);
+      g.fillEllipse(cx, base - 2, z.w * 1.15, 20);
+      g.lineStyle(2, 0xffffff, 0.8);
+      g.strokeEllipse(cx, base - 8, z.w * 0.85, 12);
+      g.fillStyle(0xf4fffc, 0.85);
+      for (var i = 0; i < 6; i++) g.fillEllipse(cx + (i - 2.5) * 14, base - 18 - (i % 3) * 6, 4, 10);
+    }
   }
 
   // ---------------- Game ----------------
@@ -334,9 +413,11 @@
       this.trails = [];
       this.trailSpr = [];
       for (var ti = 0; ti < 4; ti++) this.trailSpr.push(this.add.image(0, 0, 'hero', 0).setOrigin(0.5, 60 / 64).setDepth(23).setAlpha(0).setTint(0x9ae8ff).setBlendMode(Phaser.BlendModes.ADD));
-      // fog
-      this.fog = this.add.tileSprite(0, L.ph - 70, L.pw, 64, 'fog').setOrigin(0).setDepth(50).setAlpha(this.theme === 'forge' ? 0.12 : this.theme === 'well' ? 0.28 : 0.2)
-        .setTint(this.theme === 'forge' ? 0xff9a60 : this.theme === 'well' ? 0x6ee0c8 : this.theme === 'spire' ? 0x9ab0ff : 0xb8a0ff);
+      this.cape = makeCape(this, 24);
+      this.landT = 0;
+      if (this.theme === 'well') {
+        this.reflect = this.add.sprite(0, 0, 'hero', 0).setOrigin(0.5, 0).setDepth(22).setFlipY(true).setAlpha(0.2).setTint(0x7ee8d8);
+      }
       // input
       this.keys = this.input.keyboard.addKeys('LEFT,RIGHT,UP,DOWN,A,D,W,S,Z,X,K,SPACE,R,ESC,P,U,ENTER,H,M');
       this.input.keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT');
@@ -387,6 +468,30 @@
       this.time.delayedCall((seen ? 180 : 520) + dur + 80, function () { if (self.mode === 'intro') follow(); });
     },
 
+    buildSetpiece: function () {
+      var sp = this.def.setpiece, L = this.L;
+      if (!sp) return;
+      if (sp.kind === 'colossus') {
+        var x = Math.max(120, Math.min((L.exit ? L.exit.x * 0.45 : L.pw * 0.4), L.pw * 0.42));
+        this.colossus = this.add.sprite(x, (L.ph - 16), 'hero', 26).setOrigin(0.5, 1).setScale(2.5).setTint(0x7a8aa4).setDepth(2).setAlpha(0.92);
+        this.add.image(x, L.ph - 90, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd27a).setAlpha(0.22).setScale(2.2).setDepth(1.5);
+      } else if (sp.kind === 'crucible') {
+        var cx = L.pw * 0.55, cy = L.ph - 70;
+        this.crucible = this.add.image(cx, cy, 'bigglow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff7020).setAlpha(0.45).setScale(0.8).setDepth(2);
+        this.add.particles(cx, cy, 'pix', { lifespan: 900, speed: { min: 10, max: 40 }, scale: { start: 0.6, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: [0xffd27a, 0xff6020], blendMode: 'ADD', frequency: 80, maxParticles: 20 }).setDepth(3);
+      } else if (sp.kind === 'crown' && L.exit) {
+        var ex = L.exit.x + 8, ey = L.exit.y - 20;
+        this.crown = [];
+        for (var i = 0; i < 3; i++) {
+          this.crown.push(this.add.sprite(ex, ey, 'ghost', 0).play('ghost').setDepth(3).setScale(0.55).setAlpha(0.55).setTint(0xc8d8ff));
+        }
+        this.add.image(ex, ey, 'bigglow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0c0).setAlpha(0.4).setScale(0.45).setDepth(2);
+      }
+    },
+    bowColossus: function () {
+      if (!this.colossus) return;
+      this.tweens.add({ targets: this.colossus, scaleY: 2.5, duration: 280, yoyo: true, ease: 'Sine.easeInOut' });
+    },
     buildTiles: function () {
       var L = this.L, th = this.theme, W = L.W, H = L.H, x, y;
       var solid = function (tx, ty) { if (tx < 0 || tx >= W || ty < 0 || ty >= H) return ty >= 0 ? true : true; return L.solid[ty][tx]; };
@@ -503,6 +608,7 @@
         return { m: m, c: c };
       });
       this.arrowViews = [];
+      this.buildSetpiece();
       if (this.world.boss) {
         var bz = this.world.boss.zones[0];
         this._bossSpr = this.add.sprite(bz.x + bz.w / 2, 78, 'ghost', 0).play('ghost').setDepth(8).setScale(1.35).setAlpha(0.8).setTint(0xd8fff4);
@@ -564,8 +670,10 @@
       if (this._cpu.n >= 45) {
         var avg = this._cpu.sum / this._cpu.n;
         this._cpu.n = 0; this._cpu.sum = 0;
-        if (avg > 15 && UI.quality > 0) UI.quality = 0;
-        else if (avg < 8 && UI.quality < 1) UI.quality = 1;
+        if (!UI.qualityLock) {
+          if (avg > 15 && UI.quality > 0) UI.quality--;
+          else if (avg < 8 && UI.quality < 2) UI.quality++;
+        }
       }
     },
 
@@ -598,8 +706,8 @@
           case 'jump': if (quiet) break; Snd.play('jump', 0.42, 0.96 + Math.random() * 0.12); Snd.play('whoosh', 0.16, 1.35);
             self.sq.x = 0.68; self.sq.y = 1.34; self.fxDust.explode(8, e.x, e.y); self.fxSoul.explode(3, e.x, e.y - 8);
             if (Save.data.shake) self.cameras.main.shake(50, 0.0014); break;
-          case 'land': if (quiet) break; var im = Math.min(1, (e.v || 3) / 7); Snd.play('land', 0.28 + im * 0.35, 0.9 + im * 0.15); self.sq.x = 1 + 0.38 * im; self.sq.y = 1 - 0.32 * im;
-            self.fxDust.explode(6 + Math.round(im * 8), e.x, e.y); if (im > 0.55 && Save.data.shake) self.cameras.main.shake(70 + im * 40, 0.002 + im * 0.002); break;
+          case 'land': if (quiet) break; var im = Math.min(1, (e.v || 3) / 7); Snd.play('land', 0.28 + im * 0.35, 0.9 + im * 0.15); self.sq.x = 1.15 + 0.4 * im; self.sq.y = 0.72 - 0.2 * im;
+            self.landT = 8; self.fxDust.explode(6 + Math.round(im * 8), e.x, e.y); if (im > 0.55 && Save.data.shake) self.cameras.main.shake(70 + im * 40, 0.002 + im * 0.002); break;
           case 'step': if (quiet) break; Snd.play(Math.random() < 0.5 ? 'step1' : 'step2', 0.12, 0.9 + Math.random() * 0.2); if (Math.random() < 0.5) self.fxDust.explode(1, e.x, e.y); break;
           case 'plate': Snd.play('plate', e.on ? 0.5 : 0.3, e.on ? 1 : 0.8); if (e.on) { self.fxSpark.explode(6, e.x, e.y); self.fxSoul.explode(4, e.x, e.y); } break;
           case 'gate': Snd.play('gate', 0.4, e.open ? 1.1 : 0.85); self.fxDust.explode(8, e.x, e.y); if (!e.open && Save.data.shake) self.cameras.main.shake(80, 0.002); break;
@@ -610,7 +718,7 @@
             else if (e.how === 'thunk') { Snd.play('thunk', 0.22); self.fxDust.explode(4, e.x, e.y); self.stuckArrow(e); }
             break;
           case 'death': self.deathFx(e); break;
-          case 'sacrifice': self.sacFx(e); break;
+          case 'sacrifice': self.sacFx(e); if (self.colossus) self.bowColossus(); break;
           case 'win': break;
           case 'bossWarn':
             Snd.play('whoosh', 0.35, 0.55);
@@ -799,10 +907,23 @@
       var self = this, w = this.world, p = w.p, t = this.time.now;
       // player
       var st = this.mode === 'dying' ? 'dead' : (this.mode === 'kneel' && !w.sacAir ? 'kneel' : p.state);
-      var fr = st === 'dead' ? 21 + Math.min(2, Math.floor(this.modeT / 6)) : st === 'kneel' ? 24 + Math.min(2, Math.floor(this.modeT / 5)) : heroFrame(st, p.animT);
+      var animArg = (st === 'dead' || st === 'kneel') ? this.modeT : p.animT;
+      var fr = this.landT > 0 ? (this.landT > 4 ? 16 : 4) : heroFrame(st, animArg);
+      if (this.landT > 0) this.landT--;
       this.pl.setFrame(fr).setFlipX(p.flip);
+      var breathe = (st === 'idle' && this.landT === 0) ? 1 + Math.sin(t / 320) * 0.018 : 1;
+      var lean = st === 'rise' ? -0.08 : st === 'fall' ? 0.1 : 0;
+      this.pl.setAngle((p.flip ? -1 : 1) * lean * 40);
       this.sq.x += (1 - this.sq.x) * 0.2; this.sq.y += (1 - this.sq.y) * 0.2;
-      if (this.mode !== 'won') this.pl.setScale(this.sq.x, this.sq.y);
+      if (this.mode !== 'won') this.pl.setScale(this.sq.x, this.sq.y * breathe);
+      if (this.cape && UI.quality > 0) {
+        var shoulder = p.flip ? 5 : -5;
+        stepCape(this.cape, this.pl.x + shoulder, this.pl.y - 16, (p.flip ? 0.35 : -0.35) * (0.4 + Math.abs(p.vx)), 4.2);
+        drawCape(this.cape, this.theme === 'forge' ? 0x8a2018 : this.theme === 'well' ? 0x204038 : 0x6a1020, 2.4);
+      } else if (this.cape) this.cape.g.clear();
+      if (this.reflect && UI.quality > 0) {
+        this.reflect.setVisible(true).setFrame(fr).setFlipX(p.flip).setPosition(this.pl.x + Math.sin(t / 180) * 1.5, this.pl.y + 22).setScale(this.sq.x, this.sq.y * 0.45).setAlpha(0.18);
+      } else if (this.reflect) this.reflect.setVisible(false);
       this.pl.setPosition(Math.round(p.x + P.w / 2), Math.round(p.y + P.h));
       if (this.mode === 'dying' && this.modeT > 20) this.pl.setAlpha(Math.max(0, 1 - (this.modeT - 20) / 25));
       if (this.mode === 'kneel') { this.pl.setTint(Phaser.Display.Color.GetColor(255 - this.modeT * 4, 255, 255)); this.pl.setAlpha(Math.max(0.2, 1 - this.modeT / 40)); }
@@ -862,8 +983,20 @@
       // parallax drift
       var cam = this.cameras.main;
       this.bg.drift.forEach(function (d) { d.o.tilePositionX = cam.scrollX * d.par + t * d.sp * 0.01; });
-      this.fog.tilePositionX = t * 0.006;
       if (this.exitLight) this.exitLight.setAlpha(0.45 + 0.15 * Math.sin(t / 300));
+      if (this.colossus) this.colossus.y = (this.L.ph - 16) + Math.sin(t / 500) * 1.5;
+      if (this.crucible) this.crucible.setAlpha(0.3 + 0.2 * Math.sin(t / 180)).setScale(0.7 + 0.12 * Math.sin(t / 220));
+      if (this.crown) {
+        var ex = this.L.exit.x + 8, ey = this.L.exit.y - 24;
+        this.crown.forEach(function (s, i) {
+          var a = t / 700 + i * 2.1;
+          s.setPosition(ex + Math.cos(a) * 22, ey + Math.sin(a) * 10);
+        });
+      }
+      if (this._atmo && this._atmo.front) {
+        var showFront = UI.quality > 0;
+        this._atmo.front.forEach(function (o) { o.setVisible(showFront); });
+      }
       // motion ghosts
       if (UI.quality > 0 && this.mode === 'play' && (Math.abs(p.vx) > 0.5 || !p.grounded)) {
         if (((this.trailN = (this.trailN || 0) + 1) % 3) === 0) {
@@ -881,8 +1014,8 @@
         this._bossSpr.y = 72 + Math.sin(t / 280) * 5;
         boss.zones.forEach(function (z, i) {
           var g = self._bossZones[i]; g.clear();
-          if (z.state === 'warn') { hot = true; g.fillStyle(0xff4060, 0.18 + 0.16 * Math.sin(t / 36)).fillRect(z.x, z.y, z.w, z.h); }
-          else if (z.state === 'live') { hot = true; g.fillStyle(0xffe0a8, 0.5).fillRect(z.x, z.y, z.w, z.h); }
+          if (z.state !== 'idle') hot = true;
+          drawBell(g, z, z.state, t);
         });
         this._bossSpr.setAlpha(hot ? 1 : 0.72).setTint(hot ? 0xfff0d0 : 0xd8fff4);
       }
@@ -991,15 +1124,12 @@
       var top = UI.portrait ? 188 : 118;
       var c = this.add.container(VW / 2, top).setAlpha(0).setDepth(7);
       var barW = Math.min(VW - 48, 640);
-      var bars = this.add.graphics();
-      bars.fillStyle(0x05030a, 0.72).fillRect(-VW / 2, -top, VW, 78);
-      bars.fillStyle(0x05030a, 0.55).fillRect(-VW / 2, VH - top - (UI.portrait ? UI.control : 0) - 36, VW, 36);
       var a = txt(this, 0, -28, 'CHAMBER ' + (gs.levelIndex + 1), 16, DIM);
       var b = txt(this, 0, 8, def.name, UI.portrait ? 48 : 58, GOLD, 'Jacquard');
       var line = this.add.graphics(); line.fillStyle(0xd89a3a, 0.8).fillRect(-barW / 2 + 40, 42, barW - 80, 2); line.fillStyle(0xffd27a, 1).fillRect(-4, 39, 8, 8);
-      var items = [bars, a, b, line];
+      var items = [a, b, line];
       var firstCoach = gs.levelIndex === 0 && !Save.data.seenCoach;
-      var sub = (!firstCoach && def.intro) ? def.intro : (def.boss ? def.boss.title : '');
+      var sub = (!firstCoach && def.intro) ? def.intro : (def.boss ? def.boss.title : (def.setpiece ? def.setpiece.name : ''));
       if (sub) {
         var st = txt(this, 0, 68, sub, 15, PALE);
         st.setWordWrapWidth(Math.min(560, VW - 80));
@@ -1008,11 +1138,11 @@
       c.add(items);
       var hold = sub ? 2200 : 1100;
       this.tweens.add({ targets: c, alpha: 1, y: top - 8, duration: 420, ease: 'Quad.easeOut', hold: hold, yoyo: true, onComplete: function () {
-        c.destroy(); self.revealTips();
+        c.destroy();
         if (firstCoach) {
           var waitPlay = function () { if (!self.scene || !self.sys) return; if (gs.mode === 'play') self.beginCoach(); else self.time.delayedCall(100, waitPlay); };
           waitPlay();
-        }
+        } else self.revealTips();
       } });
     },
     beginCoach: function () {
@@ -1045,6 +1175,7 @@
     endCoach: function () {
       Save.data.seenCoach = true; Save.data.seenHow = true; Save.save();
       if (this.coach) { this.coach.destroy(); this.coach = null; }
+      this.revealTips();
     },
     tickCoach: function () {
       if (!this.coach || this.gs.mode !== 'play') return;
@@ -1353,11 +1484,18 @@
     var rows = [
       ['Music', function () { return d.music; }, function () { d.music = !d.music; Save.save(); Snd.refresh(scene); }],
       ['Sound effects', function () { return d.sfx; }, function () { d.sfx = !d.sfx; Save.save(); }],
-      ['Screen shake', function () { return d.shake; }, function () { d.shake = !d.shake; Save.save(); }]
+      ['Screen shake', function () { return d.shake; }, function () { d.shake = !d.shake; Save.save(); }],
+      ['Detail', function () { return !UI.qualityLock ? 'Auto' : ['Low', 'Medium', 'High'][UI.quality]; }, function () {
+        if (!UI.qualityLock) { UI.qualityLock = true; UI.quality = 2; }
+        else if (UI.quality <= 0) { UI.qualityLock = false; UI.quality = 2; }
+        else UI.quality--;
+        Save.data.quality = UI.qualityLock ? UI.quality : null;
+        Save.save();
+      }]
     ];
     rows.forEach(function (r, i) {
-      var b = button(scene, VW / 2, VH / 2 - 78 + i * 48, Math.min(320, VW - 80), 40, '', null, { size: 18 });
-      function lab() { b.label.setText(r[0] + ':  ' + (r[1]() ? 'On' : 'Off')); }
+      var b = button(scene, VW / 2, VH / 2 - 96 + i * 40, Math.min(320, VW - 80), 34, '', null, { size: 16 });
+      function lab() { var v = r[1](); b.label.setText(r[0] + ':  ' + (typeof v === 'string' ? v : (v ? 'On' : 'Off'))); }
       lab(); b.on('pointerup', function () { r[2](); lab(); });
       c.add(b);
     });
@@ -1408,7 +1546,10 @@
         self.tweens.add({ targets: [a, au, gl], alpha: '-=0.1', duration: 1400 + e[0] * -4, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       });
       this.add.image(hx, hy - 60, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa060).setAlpha(0.22).setScale(3);
-      this.add.sprite(hx, hy, 'hero').setOrigin(0.5, 60 / 64).setScale(UI.portrait ? 2.4 : 3).play('h_idle');
+      this.knight = this.add.sprite(hx, hy, 'hero').setOrigin(0.5, 60 / 64).setScale(UI.portrait ? 2.4 : 3).play('h_idle');
+      this.knightHome = { x: hx, y: hy, s: UI.portrait ? 2.4 : 3 };
+      this.cape = makeCape(this, 4);
+      this.actT = 0;
       this.add.particles(0, 0, 'pix', { x: { min: hx - 160, max: hx + 30 }, y: { min: hy - 140, max: hy }, lifespan: 1600, speedY: { min: -30, max: -10 },
         scale: { start: 1, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: [0x8ff3ff, 0x3fb8d8], blendMode: 'ADD', frequency: 90 });
       this.add.image(0, 0, 'vignette').setOrigin(0).setAlpha(0.9);
@@ -1449,6 +1590,44 @@
       if (this.showCredits) this.time.delayedCall(300, function () { openCredits(self); });
       this.input.keyboard.once('keydown-ENTER', function () { fadeTo(self, 'Game', { level: Math.min(LEVELS.length - 1, Save.data.unlocked - 1) }); });
       if (window.EchoNav) EchoNav.sync();
+    },
+    update: function (time, delta) {
+      var k = this.knight, home = this.knightHome;
+      if (!k || !home || this._leaving) return;
+      this.actT += delta;
+      var t = this.actT % 7000;
+      if (t < 1800) {
+        if (k.anims.currentAnim && k.anims.currentAnim.key !== 'h_idle') k.play('h_idle');
+        k.x = home.x; k.y = home.y; k.setFlipX(false);
+        k.setScale(home.s, home.s * (1 + Math.sin(time / 280) * 0.02));
+      } else if (t < 3600) {
+        if (!k.anims.currentAnim || k.anims.currentAnim.key !== 'h_run') k.play('h_run');
+        var u = (t - 1800) / 1800;
+        k.x = home.x + Math.sin(u * Math.PI) * 78;
+        k.y = home.y;
+        k.setFlipX(u > 0.5);
+        k.setScale(home.s);
+      } else if (t < 4700) {
+        k.anims.stop();
+        var u2 = (t - 3600) / 1100;
+        k.setFrame(u2 < 0.35 ? 17 : u2 < 0.6 ? 19 : 20);
+        k.x = home.x + 36;
+        k.y = home.y - Math.sin(u2 * Math.PI) * 52;
+        k.setScale(home.s * (u2 < 0.5 ? 0.92 : 1.06), home.s * (u2 < 0.5 ? 1.08 : 0.9));
+        if (!this.echoPop && u2 > 0.45) {
+          this.echoPop = this.add.sprite(home.x + 8, home.y, 'hero', 19).setOrigin(0.5, 60 / 64).setScale(home.s * 0.95).setTint(0x9fb6d2).setAlpha(0);
+          this.tweens.add({ targets: this.echoPop, alpha: 0.8, duration: 240 });
+        }
+      } else {
+        if (!k.anims.currentAnim || k.anims.currentAnim.key !== 'h_idle') k.play('h_idle');
+        k.x = home.x + 36; k.y = home.y; k.setScale(home.s);
+        if (t > 6400 && this.echoPop) { this.echoPop.destroy(); this.echoPop = null; }
+      }
+      if (this.cape && UI.quality > 0) {
+        stepCape(this.cape, k.x - (k.flipX ? -8 : 8), k.y - 36, k.flipX ? 0.8 : -1.1, 12);
+        drawCape(this.cape, 0x8a1830, 7);
+        this.cape.g.setScale(1);
+      }
     }
   });
 

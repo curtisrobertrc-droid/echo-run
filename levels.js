@@ -47,6 +47,8 @@
 
   // 4 ─ A Stair of Selves: stack Echoes
   L.push({ name: 'A Stair of Selves', wing: 0, par: 2, maxEchoes: 3,
+    intro: 'The Thorn Colossus watches the stair. It kneels when you do.',
+    setpiece: { kind: 'colossus', name: 'The Thorn Colossus' },
     hint: 'Sacrifice by the wall. Then stand on that Echo, hop straight up and press X in mid-air: the floating Echo is your top step.',
     tips: [{ x: 8, y: 10, text: 'An Echo can stand upon an Echo.' }, { x: 15, y: 8, text: 'Sacrifice mid-jump (X or skull):\nyour Echo hangs in the air.' }],
     map: B(36, 17).r(0, 15, 35, 16).r(22, 8, 35, 16).p(3, 14, 'P').p(31, 7, 'E')
@@ -78,6 +80,8 @@
 
   // 8 ─ Two Wardens: two plates, a spike well
   L.push({ name: 'Two Wardens', wing: 1, par: 2, maxEchoes: 3,
+    intro: 'The Crucible Heart burns behind the seals.',
+    setpiece: { kind: 'crucible', name: 'The Crucible Heart' },
     hint: 'One Echo on the first plate. Drop into the well between the thorns and Sacrifice on the second plate.',
     tips: [{ x: 21, y: 10, text: 'Two seals. Two of you.' }],
     map: B(44, 17).r(0, 15, 43, 16).p(6, 14, 'a').r(18, 1, 19, 10).r(18, 11, 18, 14, 'A')
@@ -111,6 +115,8 @@
 
   // 12 ─ The Spire Crown: a held seal, then a statue left hanging over the thorns
   L.push({ name: 'The Spire Crown', wing: 2, par: 2, maxEchoes: 4,
+    intro: 'The Crown Wake. One seal, then the last step in the air.',
+    setpiece: { kind: 'crown', name: 'The Crown Wake' },
     hint: 'Hold the seal with one Echo. Then ride the lift to the top and Sacrifice there: your Echo hangs in the air as a step to the crown. Stacking on the thorns works too, but costs more.',
     tips: [{ x: 16, y: 10, text: 'The last climb.' }],
     movers: { 1: { at: [20, 15], dx: 6, dy: -3, speed: 0.9, wait: 50 } },
