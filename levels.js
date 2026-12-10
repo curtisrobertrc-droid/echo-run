@@ -117,6 +117,46 @@
     map: B(40, 17).r(0, 15, 39, 16).p(5, 14, 'a').r(12, 1, 13, 10).r(12, 11, 12, 14, 'A').r(20, 15, 28, 15, '^').r(29, 7, 39, 16)
       .p(3, 14, 'P').p(36, 6, 'E').t([[8, 10], [17, 9], [24, 7], [33, 3]]).done() });
 
+  WINGS.push({ name: 'The Moonwell', theme: 'well' });
+
+  // 13 ─ Stillwater: the water is too wide. An Echo left in mid-jump is the bridge.
+  L.push({ name: 'Stillwater', wing: 3, par: 1, maxEchoes: 3,
+    intro: 'The well remembers every knight who knelt here.',
+    hint: 'The water is too wide. Jump and Sacrifice at the top of the jump. Your Echo hangs there as a bridge.',
+    tips: [{ x: 8, y: 12, text: 'Sacrifice in the air.\nThe Echo stays.' }],
+    map: B(40, 17).r(0, 15, 39, 16).r(14, 15, 17, 16, '.').p(4, 14, 'P').p(34, 14, 'E')
+      .t([[8, 11], [19, 10], [30, 11]]).done() });
+
+  // 14 ─ The Pale Saint: a low wraith walks the floor. A ledge is safe.
+  L.push({ name: 'The Pale Saint', wing: 3, par: 1, maxEchoes: 2,
+    intro: 'Something still walks the floor. Jump as it draws near.',
+    hint: 'Sacrifice on the seal, then jump over the saint. It cannot reach you in the air.',
+    wraith: { x: 320, y: 234, w: 18, h: 6, x0: 250, x1: 430, speed: 0.4, dir: 1 },
+    map: B(40, 17).r(0, 15, 39, 16).p(8, 14, 'a').r(30, 11, 30, 14, 'A').p(3, 14, 'P').p(36, 14, 'E')
+      .t([[8, 11], [20, 9], [33, 10]]).done() });
+
+  // 15 ─ Lantern Depths: one Echo holds a seal across a gap
+  L.push({ name: 'Lantern Depths', wing: 3, par: 1, maxEchoes: 2,
+    intro: 'The lanterns burn without hands to tend them.',
+    hint: 'Sacrifice on the near plate so the gate stays open, then hop the narrow water.',
+    map: B(40, 17).r(0, 15, 39, 16).r(18, 15, 19, 16, '.').p(8, 14, 'a').r(28, 11, 28, 14, 'A').p(3, 14, 'P').p(36, 14, 'E')
+      .t([[6, 11], [18, 12], [32, 10]]).done() });
+
+  // 16 ─ The Drowned Bell: timed slams across the middle of the hall
+  L.push({ name: 'The Drowned Bell', wing: 3, par: 1, maxEchoes: 3,
+    intro: 'The bell tolls for the living. Stone does not hear it.',
+    hint: 'Sacrifice on the left seal, then cross the nave in the quiet between tolls. A jump clears a low toll.',
+    boss: {
+      name: 'The Drowned Bell', title: 'Cross between the tolls.',
+      cycle: 240,
+      zones: [
+        { tx: 14, tw: 6, th: 3, at: 0, warn: 32, live: 26 },
+        { tx: 20, tw: 6, th: 3, at: 30, warn: 32, live: 26 }
+      ]
+    },
+    map: B(42, 17).r(0, 15, 41, 16).p(6, 14, 'a').r(32, 11, 32, 14, 'A').p(3, 14, 'P').p(38, 14, 'E')
+      .t([[4, 11], [18, 8], [36, 10]]).done() });
+
   var api = { levels: L, wings: WINGS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EchoLevels = api;
 })(typeof window !== 'undefined' ? window : this);

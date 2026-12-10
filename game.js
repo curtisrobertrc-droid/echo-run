@@ -31,7 +31,7 @@
   var SIM = window.EchoSim, LV = window.EchoLevels, LEVELS = LV.levels, WINGS = LV.wings, P = SIM.P;
   var GOLD = '#ffd27a', PALE = '#e9dcff', DIM = '#9d8cbf', CYAN = '#8ff3ff';
   var ECHO_STONE = 0x9fb6d2; // tint of an Echo once it has turned to stone
-  var ROMAN = ['I', 'II', 'III'];
+  var ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
   // ---------------- save ----------------
   var SAVE_KEY = 'echorun.save.v1';
@@ -502,6 +502,15 @@
         return { m: m, c: c };
       });
       this.arrowViews = [];
+      if (this.world.boss) {
+        var bz = this.world.boss.zones[0];
+        this._bossSpr = this.add.sprite(bz.x + bz.w / 2, 78, 'ghost', 0).play('ghost').setDepth(8).setScale(1.35).setAlpha(0.8).setTint(0xd8fff4);
+        this._bossZones = this.world.boss.zones.map(function () { return self.add.graphics().setDepth(7); });
+      }
+      if (this.world.wraith) {
+        var wr0 = this.world.wraith;
+        this._wraithSpr = this.add.sprite(wr0.x, wr0.y, 'ghost', 0).play('ghost').setDepth(26).setScale(0.72).setTint(0xbffcf2);
+      }
     },
 
     buildFx: function () {
@@ -602,6 +611,22 @@
           case 'death': self.deathFx(e); break;
           case 'sacrifice': self.sacFx(e); break;
           case 'win': break;
+          case 'bossWarn':
+            Snd.play('whoosh', 0.35, 0.55);
+            if (window.EchoLayers) { EchoLayers.pulseHit(); EchoLayers.setIntensity(0.75); }
+            break;
+          case 'bossSlam':
+            Snd.play('thunk', 0.65, 0.38);
+            Snd.play('gate', 0.28, 0.5);
+            self.fxDust.explode(18, e.x, e.y);
+            self.fxSpark.explode(10, e.x, e.y);
+            if (Save.data.shake) self.cameras.main.shake(180, 0.009);
+            if (window.EchoLayers) EchoLayers.setIntensity(1);
+            break;
+          case 'wraithBlock':
+            Snd.play('thunk', 0.4, 1.35);
+            self.fxSoul.explode(12, e.x, e.y);
+            break;
         }
       });
     },
@@ -845,6 +870,20 @@
         var tr = this.trails[gi], spr = this.trailSpr[gi];
         if (!tr) { spr.setAlpha(0); continue; }
         spr.setPosition(tr.x, tr.y).setFrame(tr.f).setFlipX(tr.flip).setAlpha(0.06 + gi * 0.035).setScale(this.sq.x * 0.98, this.sq.y);
+      }
+      if (this._bossSpr && this.world.boss) {
+        var boss = this.world.boss, hot = false;
+        this._bossSpr.y = 72 + Math.sin(t / 280) * 5;
+        boss.zones.forEach(function (z, i) {
+          var g = self._bossZones[i]; g.clear();
+          if (z.state === 'warn') { hot = true; g.fillStyle(0xff4060, 0.18 + 0.16 * Math.sin(t / 36)).fillRect(z.x, z.y, z.w, z.h); }
+          else if (z.state === 'live') { hot = true; g.fillStyle(0xffe0a8, 0.5).fillRect(z.x, z.y, z.w, z.h); }
+        });
+        this._bossSpr.setAlpha(hot ? 1 : 0.72).setTint(hot ? 0xfff0d0 : 0xd8fff4);
+      }
+      if (this._wraithSpr && this.world.wraith) {
+        var wr = this.world.wraith;
+        this._wraithSpr.setPosition(wr.x + wr.w / 2, wr.y + 2).setFlipX(wr.dir < 0).setAlpha(wr.stun > 0 ? 0.4 : 0.92);
       }
       if (window.EchoPresent) EchoPresent.pushLights(this);
       if (window.EchoLayers && this.world && this.world.boss) {
@@ -1321,14 +1360,23 @@
       this.add.image(0, 0, 'vignette').setOrigin(0).setAlpha(0.9);
       txt(this, VW / 2, 52, 'Chambers of the Citadel', 54, GOLD, 'Jacquard');
       txt(this, VW / 2, 92, '\u2605 ' + Save.totalStars() + ' / ' + LEVELS.length * 3, 16, DIM);
+      var rowH = Math.min(112, (VH - 128) / WINGS.length);
       WINGS.forEach(function (w, wi) {
-        var y = 160 + wi * 128;
-        txt(self, 140, y + 2, ROMAN[wi], 40, GOLD, 'Jacquard');
-        txt(self, 140, y + 36, w.name, 13, DIM);
+        var y = 92 + wi * rowH;
+        if (UI.portrait) txt(self, VW / 2, y - 18, ROMAN[wi] + '  ' + w.name, 18, GOLD, 'Jacquard');
+        else { txt(self, 78, y + 2, ROMAN[wi], 32, GOLD, 'Jacquard'); txt(self, 78, y + 28, w.name, 12, DIM); }
+        var per = LEVELS.filter(function (lv) { return lv.wing === wi; }).length || 1;
         LEVELS.forEach(function (lv, i) {
           if (lv.wing !== wi) return;
-          var col = i - wi * 4, x = 300 + col * 158, unlocked = i < Save.data.unlocked, stars = Save.data.stars[i] || 0;
-          var c = self.add.container(x, y + 10);
+          var col = 0, seen = 0;
+          for (var j = 0; j < i; j++) if (LEVELS[j].wing === wi) seen++;
+          col = seen;
+          var span = UI.portrait ? (VW - 36) : 560;
+          var x0 = UI.portrait ? 18 + span / per / 2 : 200 + span / per / 2;
+          var x = x0 + col * (span / per);
+          var unlocked = i < Save.data.unlocked, stars = Save.data.stars[i] || 0;
+          var c = self.add.container(x, y + 8);
+          if (UI.portrait) c.setScale(0.68);
           var g = self.add.graphics();
           function draw(h) {
             g.clear(); g.fillStyle(0x000000, 0.4).fillRoundedRect(-62, -44, 128, 98, 8);
