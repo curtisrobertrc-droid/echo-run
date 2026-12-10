@@ -62,6 +62,22 @@
     this.echoesUsed = 0;
     this.totalFrames = 0;
     this.won = false;
+    this.boss = null;
+    this.wraith = null;
+    if (def.boss) {
+      var b = def.boss, floor = 15 * T;
+      this.boss = {
+        name: b.name || 'Warden', title: b.title || '', cycle: b.cycle || 220,
+        zones: (b.zones || []).map(function (z) {
+          var th = z.th || 3;
+          return { x: z.tx * T, w: z.tw * T, y: floor - th * T, h: th * T, at: z.at || 0, warn: z.warn || 30, live: z.live || 28, state: 'idle' };
+        })
+      };
+    }
+    if (def.wraith) {
+      var wr = def.wraith;
+      this.wraith = { x: wr.x, y: wr.y, w: wr.w || 22, h: wr.h || 14, x0: wr.x0, x1: wr.x1, speed: wr.speed || 1.1, dir: wr.dir || 1, stun: 0 };
+    }
     this.newAttempt(true);
   }
   var W = World.prototype;
@@ -221,6 +237,49 @@
     this.arrows = keep;
   };
 
+  W.updateBoss = function () {
+    var b = this.boss; if (!b) return;
+    var tt = this.t % b.cycle, self = this;
+    b.t = tt;
+    b.zones.forEach(function (z) {
+      var phase = tt - z.at;
+      var next = 'idle';
+      if (phase >= 0 && phase < z.warn) next = 'warn';
+      else if (phase >= z.warn && phase < z.warn + z.live) next = 'live';
+      if (next !== z.state) {
+        if (next === 'warn') self.events.push({ type: 'bossWarn', x: z.x + z.w / 2, y: z.y + z.h });
+        if (next === 'live') self.events.push({ type: 'bossSlam', x: z.x + z.w / 2, y: z.y + z.h });
+        z.state = next;
+      }
+      if (next === 'live' && !self.dead && !self.ended && !self.won) {
+        var hb = { x: self.p.x + 1, y: self.p.y + 2, w: P.w - 2, h: P.h - 4 };
+        if (overlap(hb, z)) self.kill('boss');
+      }
+    });
+  };
+
+  W.updateWraith = function () {
+    var w = this.wraith; if (!w) return;
+    if (w.stun > 0) w.stun--;
+    else {
+      w.x += w.dir * w.speed;
+      if (w.x < w.x0) { w.x = w.x0; w.dir = 1; }
+      if (w.x + w.w > w.x1) { w.x = w.x1 - w.w; w.dir = -1; }
+    }
+    var body = { x: w.x, y: w.y, w: w.w, h: w.h };
+    if (w.stun === 0) {
+      for (var i = 0; i < this.echoes.length; i++) {
+        var e = this.echoes[i]; if (e.gone) continue;
+        if (overlap(body, this.echoBody(e))) {
+          w.dir *= -1; w.stun = 36; w.x += w.dir * 8;
+          this.events.push({ type: 'wraithBlock', x: w.x + w.w / 2, y: w.y });
+          break;
+        }
+      }
+    }
+    if (!this.dead && !this.ended && !this.won && overlap(body, { x: this.p.x + 1, y: this.p.y + 4, w: P.w - 2, h: P.h - 6 })) this.kill('wraith');
+  };
+
   W.kill = function (cause) {
     if (this.dead || this.won) return;
     this.dead = true; this.deathCause = cause;
@@ -239,6 +298,8 @@
     if (!this.dead && !this.ended) this.stepPlayer(inp || {});
     this.updatePlates();
     this.updateArrows();
+    this.updateBoss();
+    this.updateWraith();
     if (!this.dead && !this.ended) {
       var p = this.p;
       this.rec.push([Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, STATES.indexOf(p.state), p.flip ? 1 : 0, p.animT]);
