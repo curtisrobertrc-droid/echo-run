@@ -27,6 +27,7 @@
     UI.w = VW; UI.h = VH;
   }
   applyLayout();
+  window.EchoUI = UI;
   var SIM = window.EchoSim, LV = window.EchoLevels, LEVELS = LV.levels, WINGS = LV.wings, P = SIM.P;
   var GOLD = '#ffd27a', PALE = '#e9dcff', DIM = '#9d8cbf', CYAN = '#8ff3ff';
   var ECHO_STONE = 0x9fb6d2; // tint of an Echo once it has turned to stone
@@ -94,7 +95,7 @@
   }
   function fmtTime(frames) { var s = Math.floor(frames / 60), m = Math.floor(s / 60); s = s % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
   function themeOf(i) { return WINGS[LEVELS[i].wing].theme; }
-  var MUSIC = { nave: 'music_game', forge: 'music_inn', spire: 'music_menu', menu: 'music_menu' };
+  var MUSIC = { nave: 'music_game', forge: 'music_inn', spire: 'music_menu', well: 'music_menu', menu: 'music_menu' };
 
   // ---------------- UI helpers ----------------
   function panel(scene, x, y, w, h, opts) {
@@ -195,7 +196,7 @@
   });
 
   function makeSkies(scene) {
-    var defs = { nave: ['#07050f', '#1a1230', '#2b1d47'], forge: ['#0a0506', '#2a120c', '#4a2214'], spire: ['#05060f', '#141a3a', '#2a2350'] };
+    var defs = { nave: ['#07050f', '#1a1230', '#2b1d47'], forge: ['#0a0506', '#2a120c', '#4a2214'], spire: ['#05060f', '#141a3a', '#2a2350'], well: ['#031016', '#0b3034', '#145048'] };
     Object.keys(defs).forEach(function (k) {
       var c = scene.textures.createCanvas('sky_' + k, 64, 270), ctx = c.getContext(), g = ctx.createLinearGradient(0, 0, 0, 270);
       g.addColorStop(0, defs[k][0]); g.addColorStop(0.55, defs[k][1]); g.addColorStop(1, defs[k][2]);
@@ -229,12 +230,12 @@
       var pf = menu ? 0 : 0.3;
       var ps = menu ? s : 1.5;
       var bp = scene.add.tileSprite(ox(pf) - 10, oy(pf) + spanH(pf) - 192 * ps - (menu ? 20 : 4), (spanW(pf) + 20) / ps, 192, 'bgpanels')
-        .setOrigin(0).setScale(ps).setScrollFactor(pf).setDepth(-95).setTint(theme === 'forge' ? 0xc07850 : 0x8a7cb8).setAlpha(0.85);
+        .setOrigin(0).setScale(ps).setScrollFactor(pf).setDepth(-95).setTint(theme === 'forge' ? 0xc07850 : theme === 'well' ? 0x2a6a62 : 0x8a7cb8).setAlpha(0.85);
       objs.panels = bp;
       var colPf = menu ? 0 : 0.6, step = menu ? 330 : 200;
       for (var x = 40; x < spanW(colPf) + 120; x += step) {
         scene.add.image(ox(colPf) + x, oy(colPf) + spanH(colPf) + 12, 'column').setOrigin(0.5, 1).setScale(menu ? 2.6 : 1.25).setScrollFactor(colPf)
-          .setDepth(-90).setTint(theme === 'forge' ? 0x4a2a22 : 0x2e2448).setAlpha(0.95);
+          .setDepth(-90).setTint(theme === 'forge' ? 0x4a2a22 : theme === 'well' ? 0x123832 : 0x2e2448).setAlpha(0.95);
       }
     }
     var shf = menu ? 0 : 0.7;
@@ -242,7 +243,7 @@
       var sx = ox(shf) + (menu ? 120 + k * 230 : 40 + k * spanW(shf) / 4);
       var sh = scene.add.image(sx, oy(shf) - 10, 'shaft').setOrigin(0.5, 0).setScrollFactor(shf).setDepth(-80)
         .setBlendMode(Phaser.BlendModes.ADD).setAngle(14).setScale(menu ? 2.2 : 1.1, menu ? 2.4 : 1.25)
-        .setTint(theme === 'forge' ? 0xffa060 : theme === 'spire' ? 0x9ab0ff : 0xb8a0ff).setAlpha(0.13);
+        .setTint(theme === 'forge' ? 0xffa060 : theme === 'well' ? 0x7ee0c8 : theme === 'spire' ? 0x9ab0ff : 0xb8a0ff).setAlpha(0.13);
       scene.tweens.add({ targets: sh, alpha: 0.05, duration: 2600 + k * 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     if (theme === 'nave') {
@@ -255,7 +256,7 @@
       }
     }
     if (theme !== 'spire') scene.add.image(ox(0) - 1, oy(0) - 1, 'topshade').setOrigin(0).setScrollFactor(0).setDisplaySize(vw + 2, vh * 0.8).setDepth(-75);
-    var moteTint = theme === 'forge' ? [0xffb060, 0xff7030] : theme === 'spire' ? [0xc8d8ff, 0x8ff3ff] : [0xcdb8ff, 0x8ff3ff];
+    var moteTint = theme === 'forge' ? [0xffb060, 0xff7030] : theme === 'well' ? [0x9aefe0, 0x3ec8b0] : theme === 'spire' ? [0xc8d8ff, 0x8ff3ff] : [0xcdb8ff, 0x8ff3ff];
     var mz = scene.add.particles(0, 0, 'pix', {
       x: { min: 0, max: pw }, y: { min: menu ? VH * 0.3 : 0, max: ph },
       lifespan: 6000, speedY: theme === 'forge' ? { min: -22, max: -8 } : { min: -6, max: 4 }, speedX: { min: -6, max: 6 },
@@ -264,12 +265,13 @@
     }).setDepth(-70);
     if (menu) mz.setScrollFactor(0);
     objs.motes = mz;
+    if (window.EchoPresent) EchoPresent.dress(scene, theme, menu, L);
     return objs;
   }
 
   // ---------------- helpers for the level renderer ----------------
   function hsh(x, y) { var h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return (h ^ (h >>> 16)) >>> 0; }
-  var THEME_MUL = { nave: [1, 1, 1], forge: [1.08, 0.84, 0.72], spire: [0.86, 0.92, 1.08] };
+  var THEME_MUL = { nave: [1, 1, 1], forge: [1.08, 0.84, 0.72], spire: [0.86, 0.92, 1.08], well: [0.72, 1.02, 0.96] };
   function shade(v, theme) {
     var m = THEME_MUL[theme], r = Math.min(255, Math.round(255 * v * m[0])), g = Math.min(255, Math.round(255 * v * m[1])), b = Math.min(255, Math.round(255 * v * m[2]));
     return (r << 16) | (g << 8) | b;
@@ -302,6 +304,7 @@
     init: function (data) {
       this.levelIndex = data && data.level != null ? data.level : 0;
       this.bonusSlots = (data && data.bonusSlots) || 0;
+      this._enter = data || {};
       this._leaving = false;
     },
     create: function () {
@@ -328,26 +331,59 @@
       this.echoViews = {};
       this.camT = this.add.zone(L.start.x, L.start.y, 1, 1);
       this.look = 0;
-      cam.startFollow(this.camT, true, 0.1, 0.12);
-      cam.centerOn(L.start.x + 6, L.start.y);
+      this.trails = [];
+      this.trailSpr = [];
+      for (var ti = 0; ti < 4; ti++) this.trailSpr.push(this.add.image(0, 0, 'hero', 0).setOrigin(0.5, 60 / 64).setDepth(23).setAlpha(0).setTint(0x9ae8ff).setBlendMode(Phaser.BlendModes.ADD));
       // fog
-      this.fog = this.add.tileSprite(0, L.ph - 70, L.pw, 64, 'fog').setOrigin(0).setDepth(50).setAlpha(this.theme === 'forge' ? 0.12 : 0.2)
-        .setTint(this.theme === 'forge' ? 0xff9a60 : this.theme === 'spire' ? 0x9ab0ff : 0xb8a0ff);
+      this.fog = this.add.tileSprite(0, L.ph - 70, L.pw, 64, 'fog').setOrigin(0).setDepth(50).setAlpha(this.theme === 'forge' ? 0.12 : this.theme === 'well' ? 0.28 : 0.2)
+        .setTint(this.theme === 'forge' ? 0xff9a60 : this.theme === 'well' ? 0x6ee0c8 : this.theme === 'spire' ? 0x9ab0ff : 0xb8a0ff);
       // input
       this.keys = this.input.keyboard.addKeys('LEFT,RIGHT,UP,DOWN,A,D,W,S,Z,X,K,SPACE,R,ESC,P,U,ENTER,H,M');
       this.input.keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT');
       this.touch = { left: false, right: false, jump: false, sac: false };
-      this.acc = 0; this.mode = 'play'; this.modeT = 0; this.paused = false; this.hitstop = 0;
+      this.acc = 0; this.mode = 'play'; this.modeT = 0; this.paused = false; this.hitstop = 0; this._cpu = { n: 0, sum: 0 };
       this.prevSac = false;
       this.syncAll(true);
       this.spawnFx(true);
       this.scene.launch('Hud', { gs: this });
       this.hud = this.scene.get('Hud');
       cam.fadeIn(400, 5, 3, 10);
-      Snd.musicFor(MUSIC[this.theme], this);
+      Snd.musicFor(MUSIC[this.theme] || 'music_game', this);
+      if (window.EchoLayers) { EchoLayers.attach(this.game); EchoLayers.setMood(this.theme); }
+      if (window.EchoPresent) EchoPresent.attach(this);
+      this.openChamber(cam, this._enter);
       window.Portal && window.Portal.gameplayStart();
       this.events.once('shutdown', function () { window.Portal && window.Portal.gameplayStop(); });
       window.__echo = this; // test hook
+    },
+
+    openChamber: function (cam, data) {
+      var self = this, L = this.L;
+      var seen = Save.data.seen && Save.data.seen[this.levelIndex];
+      var instant = data && data.instant;
+      var follow = function () {
+        cam.startFollow(self.camT, true, 0.1, 0.12);
+        if (!Save.data.seen) Save.data.seen = {};
+        Save.data.seen[self.levelIndex] = 1;
+        Save.save();
+        if (self.mode === 'intro') self.mode = 'play';
+      };
+      if (instant || !L.exit) {
+        cam.centerOn(L.start.x + 6, L.start.y);
+        follow();
+        return;
+      }
+      this.mode = 'intro';
+      cam.stopFollow();
+      cam.centerOn(L.exit.x + 8, L.exit.y - 16);
+      var dur = seen ? 700 : 1300;
+      this.time.delayedCall(seen ? 180 : 520, function () {
+        if (!cam) return;
+        cam.pan(L.start.x + 6, L.start.y - 8, dur, 'Sine.easeInOut', true, function (c, prog) {
+          if (prog === 1) follow();
+        });
+      });
+      this.time.delayedCall((seen ? 180 : 520) + dur + 80, function () { if (self.mode === 'intro') follow(); });
     },
 
     buildTiles: function () {
@@ -499,6 +535,7 @@
     },
 
     update: function (time, delta) {
+      var cpu0 = performance.now();
       var k = this.keys;
       if (!this.paused && this.mode !== 'won') {
         if (Phaser.Input.Keyboard.JustDown(k.ESC) || Phaser.Input.Keyboard.JustDown(k.P)) { this.hud.togglePause(true); }
@@ -512,6 +549,14 @@
       var n = 0;
       while (this.acc >= STEP && n < 5) { this.acc -= STEP; this.fixedStep(); n++; }
       this.render(delta);
+      this._cpu.sum += performance.now() - cpu0;
+      this._cpu.n++;
+      if (this._cpu.n >= 45) {
+        var avg = this._cpu.sum / this._cpu.n;
+        this._cpu.n = 0; this._cpu.sum = 0;
+        if (avg > 15 && UI.quality > 0) UI.quality = 0;
+        else if (avg < 8 && UI.quality < 1) UI.quality = 1;
+      }
     },
 
     fixedStep: function () {
@@ -789,6 +834,23 @@
       this.bg.drift.forEach(function (d) { d.o.tilePositionX = cam.scrollX * d.par + t * d.sp * 0.01; });
       this.fog.tilePositionX = t * 0.006;
       if (this.exitLight) this.exitLight.setAlpha(0.45 + 0.15 * Math.sin(t / 300));
+      // motion ghosts
+      if (UI.quality > 0 && this.mode === 'play' && (Math.abs(p.vx) > 0.5 || !p.grounded)) {
+        if (((this.trailN = (this.trailN || 0) + 1) % 3) === 0) {
+          this.trails.push({ x: this.pl.x, y: this.pl.y, f: this.pl.frame.name, flip: !!p.flip });
+          if (this.trails.length > 4) this.trails.shift();
+        }
+      } else if (this.trails.length) this.trails.shift();
+      for (var gi = 0; gi < this.trailSpr.length; gi++) {
+        var tr = this.trails[gi], spr = this.trailSpr[gi];
+        if (!tr) { spr.setAlpha(0); continue; }
+        spr.setPosition(tr.x, tr.y).setFrame(tr.f).setFlipX(tr.flip).setAlpha(0.06 + gi * 0.035).setScale(this.sq.x * 0.98, this.sq.y);
+      }
+      if (window.EchoPresent) EchoPresent.pushLights(this);
+      if (window.EchoLayers && this.world && this.world.boss) {
+        var hot = this.world.boss.zones.some(function (z) { return z.state === 'warn' || z.state === 'live'; });
+        EchoLayers.setIntensity(hot ? (this.world.boss.zones.some(function (z) { return z.state === 'live'; }) ? 1 : 0.65) : 0.15);
+      }
     }
   });
 
@@ -903,7 +965,10 @@
       var hold = sub ? 2200 : 1100;
       this.tweens.add({ targets: c, alpha: 1, y: top - 8, duration: 420, ease: 'Quad.easeOut', hold: hold, yoyo: true, onComplete: function () {
         c.destroy(); self.revealTips();
-        if (firstCoach) self.beginCoach();
+        if (firstCoach) {
+          var waitPlay = function () { if (!self.scene || !self.sys) return; if (gs.mode === 'play') self.beginCoach(); else self.time.delayedCall(100, waitPlay); };
+          waitPlay();
+        }
       } });
     },
     beginCoach: function () {
