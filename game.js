@@ -148,7 +148,7 @@
   function fadeTo(scene, key, data) {
     if (scene._leaving) return; scene._leaving = true;
     scene.cameras.main.fadeOut(260, 5, 3, 10);
-    scene.cameras.main.once('camerafadeoutcomplete', function () { scene.scene.start(key, data); });
+    scene.cameras.main.once('camerafadeoutcomplete', function () { scene.scene.start(key, data); if (window.EchoNav) EchoNav.sync(); });
   }
 
   // ---------------- Boot ----------------
@@ -355,6 +355,7 @@
       window.Portal && window.Portal.gameplayStart();
       this.events.once('shutdown', function () { window.Portal && window.Portal.gameplayStop(); });
       window.__echo = this; // test hook
+      if (window.EchoNav) EchoNav.sync();
     },
 
     openChamber: function (cam, data) {
@@ -748,7 +749,11 @@
       d.unlocked = Math.max(d.unlocked, Math.min(LEVELS.length, id + 2));
       Save.save();
       if (stars === 3) window.Portal && window.Portal.happytime();
-      this.time.delayedCall(950, function () { self.hud.showComplete({ stars: stars, used: used, par: self.def.par, frames: w.totalFrames, newBest: stars > prev }); });
+      var payload = { stars: stars, used: used, par: self.def.par, frames: w.totalFrames, newBest: stars > prev, score: campaignScore(), runMs: Math.round(w.totalFrames * 1000 / 60) };
+      var reveal = function () { if (self.hud) self.hud.showComplete(payload); };
+      if (window.BoardApi) BoardApi.submit(payload.score, payload.runMs);
+      if (window.Portal && Portal.hasAds()) Portal.interstitial('chamber-clear').then(reveal, reveal);
+      else this.time.delayedCall(700, reveal);
     },
 
     restartChamber: function () {
@@ -1197,13 +1202,109 @@
       c.goNext = function () { if (last) gs.goTo('Title', { credits: true }); else gs.goTo('Game', { level: i + 1 }); };
       c.doRetry = function () { gs.goTo('Game', { level: i, instant: true }); };
       c.add(button(this, VW / 2, y - 52, Math.min(360, VW - 80), 52, 'RETRY', c.doRetry, { size: 26, color: GOLD }));
-      c.add(button(this, VW / 2 - 100, y + 16, 150, 40, 'Chambers', function () { gs.goTo('Select'); }, { size: 16 }));
-      c.add(button(this, VW / 2 + 100, y + 16, 150, 40, last ? 'Epilogue' : 'Next', c.goNext, { size: 16 }));
+      c.add(button(this, VW / 2 - 118, y + 14, 140, 38, 'Chambers', function () { gs.goTo('Select'); }, { size: 16 }));
+      c.add(button(this, VW / 2 + 118, y + 14, 140, 38, last ? 'Epilogue' : 'Next', c.goNext, { size: 16 }));
+      var note = txt(this, VW / 2, y + 58, '', 14, DIM);
+      note.setWordWrapWidth(Math.min(460, VW - 80));
+      c.add(note);
+      c.add(button(this, VW / 2, y + 96, 180, 34, 'Ledger', function () { openBoard(self, function () { self.showComplete(r); }); }, { size: 15 }));
+      if (window.BoardApi) {
+        note.setText('Sending your mark…');
+        BoardApi.last.then(function (res) {
+          if (!note.active) return;
+          note.setText(boardMessage(res));
+        });
+      }
       c.setAlpha(0); this.tweens.add({ targets: c, alpha: 1, duration: 300 });
     }
   });
 
   // ---------------- shared overlays ----------------
+  function boardMessage(res) {
+    if (!res) return 'The ledger could not be reached. Your score stays on this device.';
+    if (res.ok) return 'Marked on the shared ledger.';
+    if (res.rejected) return 'The shared ledger does not list Echo Run yet. Your score stays on this device.';
+    if (res.local) return 'Pick a listed name before a mark can be sent.';
+    return 'The ledger could not be reached. Your score stays on this device.';
+  }
+  var BoardApi = {
+    client: null, nick: null, ready: null, last: Promise.resolve(null),
+    boot: function () {
+      if (!window.EchoBoard) return;
+      this.client = EchoBoard.createBoard();
+      this.nick = EchoBoard.readNick();
+      var self = this;
+      this.ready = this.client.loadWords().then(function () {
+        var lists = self.client.lists();
+        if (!self.nick || !EchoBoard.isListedNickname(self.nick.nickname, lists)) {
+          self.nick = EchoBoard.nicknameFromLists(lists, '');
+          EchoBoard.writeNick(null, self.nick);
+        }
+      }).catch(function () {});
+    },
+    reroll: function () {
+      if (!this.client) return this.nick;
+      this.nick = EchoBoard.nicknameFromLists(this.client.lists(), this.nick && this.nick.nickname);
+      EchoBoard.writeNick(null, this.nick);
+      return this.nick;
+    },
+    submit: function (score, runMs) {
+      var self = this;
+      if (!this.client) { this.last = Promise.resolve({ ok: false }); return this.last; }
+      this.last = Promise.resolve(this.ready).then(function () {
+        var platform = EchoBoard.detectPlatform();
+        var framed = window.parent !== window;
+        if (EchoBoard.arcadeFrame({ inFrame: framed, host: location.host, referrer: document.referrer, search: location.search, ancestors: [] })) EchoBoard.postArcadeScore(score);
+        return self.client.submit({ nickname: self.nick.nickname, avatar: self.nick.avatar, score: score, platform: platform, runMs: runMs });
+      }).catch(function () { return { ok: false }; });
+      return this.last;
+    }
+  };
+  window.BoardApi = BoardApi;
+  function openBoard(scene, onClose) {
+    if (!window.EchoBoard || !BoardApi.client) return;
+    var hud = scene.overlay !== undefined;
+    var c = scene.add.container(0, 0).setDepth(30);
+    window._echoModal = c;
+    if (hud) { scene.closeOverlay(); scene.overlay = c; c.kind = 'board'; }
+    c.add(scene.add.rectangle(0, 0, VW, VH, 0x05030a, 0.78).setOrigin(0).setInteractive());
+    var pw = Math.min(560, VW - 24), ph = Math.min(500, VH - 24);
+    c.add(panel(scene, VW / 2, VH / 2, pw, ph));
+    c.add(txt(scene, VW / 2, VH / 2 - ph / 2 + 36, 'Citadel Ledger', 40, GOLD, 'Jacquard'));
+    var nickT = txt(scene, VW / 2, VH / 2 - ph / 2 + 78, '', 18, PALE);
+    function paintNick() {
+      var n = BoardApi.nick || { nickname: '…', avatar: '' };
+      nickT.setText((n.avatar ? n.avatar + '  ' : '') + n.nickname);
+    }
+    paintNick();
+    c.add(nickT);
+    c.add(button(scene, VW / 2, VH / 2 - ph / 2 + 112, 180, 32, 'New name', function () { BoardApi.reroll(); paintNick(); }, { size: 15 }));
+    c.add(txt(scene, VW / 2, VH / 2 - ph / 2 + 142, 'Names come from a word list. Nothing is typed.', 13, DIM));
+    var listT = txt(scene, VW / 2, VH / 2 + 10, 'Opening the ledger…', 15, PALE);
+    listT.setWordWrapWidth(pw - 60);
+    c.add(listT);
+    var period = 'week';
+    function show(p) {
+      period = p;
+      listT.setText('Opening the ledger…');
+      BoardApi.client.scores(p).then(function (board) {
+        if (!listT.active) return;
+        if (!board.ok && board.rejected) { listT.setText('The shared ledger does not list Echo Run yet.\nYour best stays on this device.'); return; }
+        if (!board.ok) { listT.setText('The ledger could not be reached.\nYour best stays on this device.'); return; }
+        if (!board.entries.length) { listT.setText((p === 'all' ? 'All-time' : 'This week') + '\nNo marks yet.'); return; }
+        var lines = board.entries.slice(0, 8).map(function (e, i) { return (i + 1) + '.  ' + (e.avatar ? e.avatar + ' ' : '') + e.nickname + '    ' + e.score; });
+        listT.setText((board.weekKey && p !== 'all' ? board.weekKey + '\n' : '') + lines.join('\n'));
+      });
+    }
+    c.add(button(scene, VW / 2 - 80, VH / 2 - ph / 2 + 176, 130, 32, 'This week', function () { show('week'); }, { size: 14 }));
+    c.add(button(scene, VW / 2 + 80, VH / 2 - ph / 2 + 176, 130, 32, 'All-time', function () { show('all'); }, { size: 14 }));
+    show('week');
+    c.add(button(scene, VW / 2, VH / 2 + ph / 2 - 36, 160, 36, 'Close', function () {
+      c.destroy(); window._echoModal = null; if (hud) scene.overlay = null; if (window.EchoNav) EchoNav.sync(); onClose && onClose();
+    }, { size: 16, color: GOLD }));
+    if (window.EchoNav) EchoNav.sync();
+    return c;
+  }
   function volumeSlider(scene, x, y, w) {
     var c = scene.add.container(x, y);
     var g = scene.add.graphics();
@@ -1321,7 +1422,7 @@
       orn.fillStyle(0xd89a3a, 0.9).fillRect(tx - 150, ornY, 300, 2); orn.fillStyle(0xffd27a, 1).fillRect(tx - 5, ornY - 4, 10, 10);
       txt(this, tx, ornY + 24, 'THE  THORNBOUND  CITADEL', UI.portrait ? 16 : 20, PALE);
       var tag = txt(this, tx, ornY + 52, 'Where you fall, an Echo turns to stone. Climb upon your past.', 15, DIM);
-      tag.setWordWrapWidth(Math.min(420, VW - 48));
+      tag.setWordWrapWidth(Math.min(560, VW - 36));
       var cont = Save.data.unlocked > 1 || Object.keys(Save.data.stars).length;
       var by = UI.portrait ? ornY + 110 : 306;
       var bw = Math.min(280, VW - 64);
@@ -1332,6 +1433,7 @@
       button(this, tx, by + 62, bw, 44, 'Chambers', function () { fadeTo(self, 'Select'); });
       button(this, tx - bw * 0.26, by + 118, bw * 0.46, 40, 'Settings', function () { openSettings(self); }, { size: 16 });
       button(this, tx + bw * 0.26, by + 118, bw * 0.46, 40, 'Credits', function () { openCredits(self); }, { size: 16 });
+      button(this, tx, by + 168, Math.min(200, bw), 36, 'Ledger', function () { openBoard(self); }, { size: 16 });
       var mute = iconButton(this, VW - 40, 40, 22, Save.data.muted ? 'mute' : 'sound', function () { Snd.toggleMute(); self.syncMute && self.syncMute(); });
       this.syncMute = function () {
         var ig = mute.list && mute.list[1]; if (!ig) return;
@@ -1346,6 +1448,7 @@
       if (this.sound.locked) this.sound.once('unlocked', function () { Snd.musicFor('music_menu', self); }); else Snd.musicFor('music_menu', this);
       if (this.showCredits) this.time.delayedCall(300, function () { openCredits(self); });
       this.input.keyboard.once('keydown-ENTER', function () { fadeTo(self, 'Game', { level: Math.min(LEVELS.length - 1, Save.data.unlocked - 1) }); });
+      if (window.EchoNav) EchoNav.sync();
     }
   });
 
@@ -1402,12 +1505,40 @@
       this.input.keyboard.once('keydown-ESC', function () { fadeTo(self, 'Title'); });
       this.cameras.main.fadeIn(350, 5, 3, 10);
       if (this.sound.locked) this.sound.once('unlocked', function () { Snd.musicFor('music_menu', self); }); else Snd.musicFor('music_menu', this);
+      if (window.EchoNav) EchoNav.sync();
     }
   });
 
   // ---------------- start ----------------
   function start() {
     applyLayout();
+    if (window.BoardApi) BoardApi.boot();
+    window.EchoNav = {
+      sync: function () {
+        if (!window.Portal || !window.game) return;
+        var onTitle = window.game.scene.isActive('Title') && !window._echoModal;
+        var playing = window.game.scene.isActive('Game') || window.game.scene.isActive('Select') || !!window._echoModal;
+        Portal.setBack(!onTitle && playing);
+      },
+      back: function () {
+        var sc = window.game && window.game.scene;
+        if (!sc) return;
+        if (window._echoModal && sc.isActive('Title')) { window._echoModal.destroy(); window._echoModal = null; EchoNav.sync(); return; }
+        var hud = sc.isActive('Hud') ? sc.get('Hud') : null;
+        if (hud && hud.overlay) {
+          var k = hud.overlay.kind;
+          if (k === 'complete') { hud.gs.goTo('Select'); return; }
+          if (k === 'pause') { hud.togglePause(false); EchoNav.sync(); return; }
+          hud.closeOverlay();
+          if (hud.gs) hud.gs.paused = false;
+          EchoNav.sync();
+          return;
+        }
+        if (sc.isActive('Game')) { sc.get('Game').goTo('Select'); return; }
+        if (sc.isActive('Select')) { fadeTo(sc.get('Select'), 'Title'); }
+      }
+    };
+    if (window.Portal) Portal.onBack = function () { window.EchoNav.back(); };
     var cfg = {
       type: Phaser.AUTO, parent: 'game', width: VW, height: VH, backgroundColor: '#07050d', pixelArt: true, roundPixels: true,
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
