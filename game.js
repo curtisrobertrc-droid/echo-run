@@ -59,6 +59,21 @@
     if (window.EchoCosmetics) return EchoCosmetics.earned(Save.data);
     return Save.totalStars();
   }
+  function wearNow() {
+    var base = window.EchoCosmetics ? EchoCosmetics.look() : { knight: 'ash', trail: 'pale', crest: false, tint: null, cape: null, trailTint: null };
+    try { if (window.EchoShop) return EchoShop.present(base); } catch (e) {}
+    return base;
+  }
+  function bankPlay(ev) {
+    var out = { embers: 0, xp: 0 };
+    if (!window.EchoShop) return out;
+    try {
+      var dailyState = window.EchoDaily ? EchoDaily.loadState() : null;
+      out.embers = EchoShop.reconcile(Save.data, dailyState).gained || 0;
+      if (ev) out.xp = EchoShop.noteProgress(ev).gained || 0;
+    } catch (e) {}
+    return out;
+  }
   function takeUnlocks() {
     if (!window.EchoCosmetics || !window.EchoDaily) return [];
     return EchoCosmetics.claimUnlocks(earnedStars(), EchoDaily.streak());
@@ -209,8 +224,14 @@
       tc.fillStyle = tg; tc.fillRect(0, 0, 8, 270); ts.refresh();
       document.getElementById('boot') && document.getElementById('boot').remove();
       window.Portal && window.Portal.loadingStop();
-      var start = (window.location.hash.match(/level=(\d+)/) || [])[1];
-      if (start) this.scene.start('Game', { level: Math.max(0, Math.min(LEVELS.length - 1, (+start) - 1)) });
+      var hash = window.location.hash || '';
+      var start = (hash.match(/level=(\d+)/) || [])[1];
+      if (start) this.scene.start('Game', { level: Math.max(0, Math.min(LEVELS.length - 1, (+start) - 1)), instant: /instant/.test(hash) });
+      else if (/shop/.test(hash)) {
+        var confirm = (hash.match(/confirm=([a-z0-9]+)/) || [])[1] || (/confirm/.test(hash) ? 'featured' : null);
+        this.scene.start('Shop', { confirm: confirm });
+      } else if (/season/.test(hash)) this.scene.start('Season');
+      else if (/wardrobe/.test(hash)) this.scene.start('Wardrobe');
       else this.scene.start('Title');
     }
   });
@@ -337,17 +358,158 @@
       p.y -= dy / dist * (dist - rest);
     }
   }
-  function drawCrest(g, x, y, s) {
-    g.clear();
-    g.fillStyle(0x4a1020, 1);
+  function paintShield(g, x, y, s, cloth, gem) {
+    g.fillStyle(cloth, 1);
     g.fillTriangle(x, y - s, x - s * 0.85, y + s * 0.15, x, y + s * 0.45);
     g.fillTriangle(x, y - s, x + s * 0.85, y + s * 0.15, x, y + s * 0.45);
-    g.fillStyle(0xffd27a, 1);
+    g.fillStyle(gem, 1);
     g.fillCircle(x, y - s * 0.05, s * 0.28);
     g.fillStyle(0x6a1830, 1);
     g.fillCircle(x, y - s * 0.05, s * 0.12);
     g.lineStyle(1, 0xfff3c4, 0.9);
     g.strokeCircle(x, y - s * 0.05, s * 0.28);
+  }
+  function paintCrest(g, x, y, s, style) {
+    style = style || 'streak';
+    if (style === 'well') {
+      g.fillStyle(0x14685c, 1).fillCircle(x, y, s * 0.72);
+      g.fillStyle(0xb7fff0, 0.95).fillCircle(x, y - s * 0.08, s * 0.34);
+      g.lineStyle(1.5, 0xe9fff8, 0.95).strokeCircle(x, y, s * 0.72);
+      g.lineStyle(1, 0x8ff3ff, 0.7).strokeCircle(x, y, s * 0.4);
+      return;
+    }
+    if (style === 'bell') {
+      g.fillStyle(0xe6d3a4, 1);
+      g.fillEllipse(x, y - s * 0.28, s * 1.15, s * 0.42);
+      g.fillTriangle(x - s * 0.55, y - s * 0.16, x + s * 0.55, y - s * 0.16, x, y + s * 0.72);
+      g.fillStyle(0x8a7048, 1).fillRect(x - s * 0.5, y + s * 0.48, s, s * 0.12);
+      g.fillStyle(0xffd27a, 1).fillCircle(x, y + s * 0.78, s * 0.14);
+      return;
+    }
+    if (style === 'saint') {
+      g.fillStyle(0xf4f0e4, 1);
+      g.fillTriangle(x, y - s, x - s * 0.62, y + s * 0.15, x, y + s * 0.85);
+      g.fillTriangle(x, y - s, x + s * 0.62, y + s * 0.15, x, y + s * 0.85);
+      g.fillStyle(0xc9b8ff, 1).fillCircle(x, y + s * 0.02, s * 0.16);
+      g.lineStyle(1, 0xfff6e4, 0.9).strokeTriangle(x, y - s, x - s * 0.62, y + s * 0.15, x + s * 0.62, y + s * 0.15);
+      return;
+    }
+    if (style === 'twin') {
+      paintShield(g, x - s * 0.42, y + s * 0.08, s * 0.72, 0x4a1020, 0xffd27a);
+      paintShield(g, x + s * 0.42, y + s * 0.08, s * 0.72, 0x2a1848, 0xc9b8ff);
+      return;
+    }
+    if (style === 'crown') {
+      g.fillStyle(0xffd27a, 1);
+      g.fillRect(x - s * 0.72, y + s * 0.05, s * 1.44, s * 0.32);
+      g.fillTriangle(x - s * 0.58, y + s * 0.05, x - s * 0.28, y - s * 0.7, x + s * 0.02, y + s * 0.05);
+      g.fillTriangle(x - s * 0.16, y + s * 0.05, x, y - s * 0.95, x + s * 0.16, y + s * 0.05);
+      g.fillTriangle(x - s * 0.02, y + s * 0.05, x + s * 0.28, y - s * 0.7, x + s * 0.58, y + s * 0.05);
+      g.fillStyle(0xfff3c4, 1).fillCircle(x, y - s * 0.2, s * 0.1);
+      return;
+    }
+    if (style === 'four') {
+      g.lineStyle(1.5, 0xffd27a, 0.95).strokeCircle(x, y, s * 0.78);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (p) {
+        g.fillStyle(0xffd27a, 1).fillRect(x + p[0] * s * 0.34 - s * 0.12, y + p[1] * s * 0.34 - s * 0.12, s * 0.24, s * 0.24);
+      });
+      return;
+    }
+    if (style === 'thorn') {
+      paintShield(g, x, y, s, 0x4a1020, 0xff6070);
+      g.fillStyle(0x9a1830, 1);
+      g.fillTriangle(x - s * 1.05, y + s * 0.05, x - s * 0.35, y - s * 0.55, x - s * 0.15, y + s * 0.28);
+      g.fillTriangle(x + s * 1.05, y + s * 0.05, x + s * 0.35, y - s * 0.55, x + s * 0.15, y + s * 0.28);
+      return;
+    }
+    paintShield(g, x, y, s, 0x4a1020, 0xffd27a);
+  }
+  function drawCrest(g, x, y, s, style) {
+    g.clear();
+    paintCrest(g, x, y, s, style || 'streak');
+  }
+  function paintFrame(g, x, y, w, h, style) {
+    style = style || 'arch';
+    var gold = 0xd89a3a, pale = 0xffd27a;
+    if (style === 'ring' || style === 'well') {
+      g.lineStyle(2, gold, 1).strokeEllipse(x, y, w, h);
+      g.lineStyle(1, pale, 0.85).strokeEllipse(x, y, w * 0.86, h * 0.78);
+      if (style === 'well') g.fillStyle(0x8ff3ff, 0.12).fillEllipse(x, y, w * 0.7, h * 0.6);
+      return;
+    }
+    if (style === 'iron') {
+      g.lineStyle(3, 0x8a7048, 1).strokeRect(x - w / 2, y - h / 2, w, h);
+      g.lineStyle(1, pale, 0.7).strokeRect(x - w / 2 + 6, y - h / 2 + 6, w - 12, h - 12);
+      g.fillStyle(pale, 1);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { g.fillCircle(x + c[0] * (w / 2 - 3), y + c[1] * (h / 2 - 3), 2.5); });
+      return;
+    }
+    if (style === 'filigree' || style === 'points') {
+      g.lineStyle(1.5, pale, 0.95);
+      var hw = w / 2, hh = h / 2;
+      g.strokeRect(x - hw, y - hh, w, h);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
+        g.strokeTriangle(x + c[0] * hw, y + c[1] * (hh - 16), x + c[0] * (hw - 16), y + c[1] * hh, x + c[0] * hw, y + c[1] * hh);
+      });
+      if (style === 'points') g.lineStyle(1, gold, 0.8).strokeRect(x - hw + 8, y - hh + 8, w - 16, h - 16);
+      return;
+    }
+    if (style === 'thorn') {
+      g.lineStyle(2, 0x9a1830, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 8);
+      g.fillStyle(0xff6070, 1);
+      var n = 7, i;
+      for (i = 0; i < n; i++) {
+        var px = x - w / 2 + (w / (n - 1)) * i;
+        g.fillTriangle(px - 4, y - h / 2, px + 4, y - h / 2, px, y - h / 2 - 8);
+      }
+      return;
+    }
+    if (style === 'bell') {
+      g.lineStyle(2, 0xe6d3a4, 1);
+      g.beginPath();
+      g.moveTo(x - w / 2, y + h / 2);
+      g.lineTo(x - w / 2, y);
+      g.lineTo(x, y - h / 2);
+      g.lineTo(x + w / 2, y);
+      g.lineTo(x + w / 2, y + h / 2);
+      g.strokePath();
+      g.lineStyle(1, pale, 0.7).strokeRect(x - w / 2 + 8, y - h / 6, w - 16, h * 0.62);
+      return;
+    }
+    if (style === 'reliquary') {
+      g.lineStyle(3, gold, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 6);
+      g.lineStyle(1, pale, 0.9).strokeRoundedRect(x - w / 2 + 7, y - h / 2 + 7, w - 14, h - 14, 4);
+      g.fillStyle(pale, 1).fillRect(x - 10, y - h / 2 - 3, 20, 6);
+      g.fillStyle(0xfff3c4, 1).fillCircle(x, y, 3);
+      return;
+    }
+    g.lineStyle(2, gold, 0.95).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 16);
+    g.fillStyle(pale, 1).fillRect(x - 8, y - h / 2 - 3, 16, 7);
+    g.lineStyle(1, pale, 0.55).strokeRoundedRect(x - w / 2 + 7, y - h / 2 + 7, w - 14, h - 14, 12);
+  }
+  function drawFrame(g, x, y, w, h, style) {
+    g.clear();
+    if (style) paintFrame(g, x, y, w, h, style);
+  }
+  function trailMotion(style, t, i) {
+    var o = { alpha: 1, scale: 1, y: 0 };
+    if (!style) return o;
+    if (style === 'dust') o.alpha = 0.7;
+    else if (style === 'mist') o.alpha = 0.55 + 0.2 * Math.sin(t / 480 + i);
+    else if (style === 'sparks') o.scale = 1 + 0.14 * Math.sin(t / 90 + i);
+    else if (style === 'glass') { o.alpha = 0.95; o.scale = 1.08; }
+    else if (style === 'rings') o.scale = 1 + 0.2 * (0.5 + 0.5 * Math.sin(t / 220 + i));
+    else if (style === 'fire') o.alpha = 0.72 + 0.28 * Math.sin(t / 70 + i);
+    else if (style === 'crown') o.scale = 1.1;
+    else if (style === 'drown') { o.y = Math.sin(t / 260 + i) * 3; o.alpha = 0.68; }
+    return o;
+  }
+  function rarityColor(r) {
+    if (window.EchoShop && EchoShop.RAR[r]) {
+      var c = EchoShop.RAR[r].c;
+      if (typeof c === 'string' && c.charAt(0) === '#') return parseInt(c.slice(1), 16);
+    }
+    return 0xffd27a;
   }
   function drawCape(cape, color, width) {
     width = width || 2.2;
@@ -440,7 +602,7 @@
       }
       this.def = def;
       this.theme = (def && def.theme) || themeOf(this.levelIndex);
-      this.wear = window.EchoCosmetics ? EchoCosmetics.look() : null;
+      this.wear = wearNow();
       this.hits = 0;
       this.world = new SIM.World(def);
       this.world.maxEchoes += this.bonusSlots;
@@ -921,7 +1083,8 @@
       d.unlocked = Math.max(d.unlocked, Math.min(LEVELS.length, id + 2));
       Save.save();
       if (stars === 3) window.Portal && window.Portal.happytime();
-      var payload = { stars: stars, used: used, par: self.def.par, frames: w.totalFrames, newBest: stars > prev, score: campaignScore(), runMs: Math.round(w.totalFrames * 1000 / 60), unlocks: takeUnlocks() };
+      var pay = bankPlay({ chamber: id, stars: stars });
+      var payload = { stars: stars, used: used, par: self.def.par, frames: w.totalFrames, newBest: stars > prev, score: campaignScore(), runMs: Math.round(w.totalFrames * 1000 / 60), unlocks: takeUnlocks(), embersGained: pay.embers, xpGained: pay.xp };
       var reveal = function () { if (self.hud) self.hud.showComplete(payload); };
       if (window.BoardApi) BoardApi.submit(payload.score, payload.runMs);
       if (window.Portal && Portal.hasAds()) Portal.interstitial('chamber-clear').then(reveal, reveal);
@@ -940,13 +1103,14 @@
       var score = EchoDaily.scoreRun(parts.stars, w.totalFrames);
       var practice = !!this.practice;
       EchoDaily.recordClear(this.dailyDate, { stars: parts.stars, frames: w.totalFrames, score: score, practice: practice });
+      var pay = bankPlay({ daily: this.dailyDate, stars: parts.stars, streak: EchoDaily.streak() });
       var unlocks = takeUnlocks();
       if (parts.stars === 3) window.Portal && window.Portal.happytime();
       var payload = {
         daily: true, stars: parts.stars, parts: parts, used: w.echoesUsed, par: this.def.par,
         parFrames: this.def.parFrames, frames: w.totalFrames, score: score, practice: practice,
         date: this.dailyDate, number: this.def.dailyNumber, unlocks: unlocks, hintUsed: !!this.hintUsed,
-        runMs: Math.round(w.totalFrames * 1000 / 60)
+        runMs: Math.round(w.totalFrames * 1000 / 60), embersGained: pay.embers, xpGained: pay.xp
       };
       var reveal = function () { if (self.hud) self.hud.showComplete(payload); };
       if (!practice && window.BoardApi) BoardApi.submitDay(score, payload.runMs, this.dailyDate);
@@ -995,7 +1159,7 @@
         glow: this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(trail || 0x3fb8d8).setAlpha(0.3).setScale(0.9, 1.1).setDepth(19),
         rune: this.add.image(0, 0, 'props', 10).setDepth(19.5).setAlpha(0).setScale(0.8),
         aura: this.add.sprite(0, 0, 'hero', 0).setOrigin(0.5, 60 / 64).setTintFill(trail || 0x8ff3ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.22).setScale(1.08).setDepth(20),
-        spr: this.add.sprite(0, 0, 'hero', 0).setOrigin(0.5, 60 / 64).setTint(0x7fdcff).setAlpha(0.6).setDepth(20.5),
+        spr: this.add.sprite(0, 0, 'hero', 0).setOrigin(0.5, 60 / 64).setTint(trail || 0x7fdcff).setAlpha(0.6).setDepth(20.5),
         top: this.add.image(0, 0, 'pix').setBlendMode(Phaser.BlendModes.ADD).setTint(0x8ff3ff).setDisplaySize(P.echoTopW - 4, 1).setAlpha(0).setDepth(20.6),
         frozenShown: false
       };
@@ -1030,7 +1194,7 @@
       else if (this.mode === 'play') { if (this.wear && this.wear.tint) this.pl.setTint(this.wear.tint); else this.pl.clearTint(); }
       if (this.crestG) {
         this.crestG.setVisible(this.mode === 'play' || this.mode === 'intro');
-        drawCrest(this.crestG, this.pl.x + (p.flip ? 8 : -8), this.pl.y - 40, 11);
+        drawCrest(this.crestG, this.pl.x + (p.flip ? 8 : -8), this.pl.y - 40, 11, this.wear && this.wear.crestStyle);
       }
       this.plGlow.setPosition(this.pl.x, this.pl.y - 16).setAlpha(this.mode === 'play' ? 0.16 : 0);
       // camera look-ahead
@@ -1062,8 +1226,12 @@
           if (v.forming) return;
           if (!v.forming) { v.spr.setAlpha(0.9 + pulse * 0.06); v.glow.setAlpha(0.22 + pulse * 0.12); } v.top.setAlpha(0.55 + pulse * 0.35); v.rune.setAlpha(0.5 + pulse * 0.4);
         } else {
-          if (v.frozenShown) { v.frozenShown = false; v.spr.setTint(0x7fdcff); v.top.setAlpha(0); v.rune.setAlpha(0); }
-          v.spr.setAlpha(0.5 + 0.08 * Math.sin(t / 60 + e.id * 3));
+          if (v.frozenShown) { v.frozenShown = false; v.spr.setTint((self.wear && self.wear.trailTint) || 0x7fdcff); v.top.setAlpha(0); v.rune.setAlpha(0); }
+          var motion = trailMotion(self.wear && self.wear.trailStyle, t, e.id);
+          v.spr.setTint((self.wear && self.wear.trailTint) || 0x7fdcff);
+          v.spr.setAlpha((0.5 + 0.08 * Math.sin(t / 60 + e.id * 3)) * motion.alpha);
+          v.aura.setScale(1.08 * motion.scale).setAlpha(0.22 * motion.alpha);
+          v.glow.setY(y - 15 + motion.y);
           v.top.setAlpha(0.35);
           if (UI.quality !== 0 && Math.random() < 0.05) self.fxWisp.emitParticleAt(x + (Math.random() * 10 - 5), y - Math.random() * 28);
         }
@@ -1113,7 +1281,8 @@
         var tr = this.trails[gi], spr = this.trailSpr[gi];
         if (!tr) { spr.setAlpha(0); continue; }
         var trailOn = this.wear && this.wear.trailTint;
-        spr.setPosition(tr.x, tr.y).setFrame(tr.f).setFlipX(tr.flip).setAlpha(trailOn ? (0.22 + gi * 0.1) : (0.06 + gi * 0.035)).setScale(this.sq.x * 0.98, this.sq.y).setTint(trailOn || 0x9ae8ff);
+        var ghost = trailMotion(this.wear && this.wear.trailStyle, t, gi);
+        spr.setPosition(tr.x, tr.y + ghost.y).setFrame(tr.f).setFlipX(tr.flip).setAlpha((trailOn ? (0.22 + gi * 0.1) : (0.06 + gi * 0.035)) * ghost.alpha).setScale(this.sq.x * 0.98 * ghost.scale, this.sq.y).setTint(trailOn || 0x9ae8ff);
       }
       if (this._bossSpr && this.world.boss) {
         var boss = this.world.boss, hot = false;
@@ -1197,6 +1366,7 @@
       this.lblName = this.add.text(20, 28, nameLine, { fontFamily: 'Jacquard', fontSize: (UI.portrait ? 28 : 34) + 'px', color: GOLD }).setShadow(2, 3, '#2a0a10', 0, true, true);
       this.slots = this.add.graphics();
       this.lblUsed = this.add.text(22, 98, '', { fontFamily: 'DotGothic', fontSize: '14px', color: PALE }).setShadow(2, 2, '#000', 0, true, true);
+      this.lblEmbers = this.add.text(22, 116, '', { fontFamily: 'DotGothic', fontSize: '14px', color: GOLD }).setShadow(2, 2, '#000', 0, true, true);
       // buttons
       var br = UI.portrait ? 22 : 24, by = 40;
       this.btnPause = iconButton(this, VW - br - 8, by, br, 'pause', function () { self.togglePause(true); });
@@ -1312,6 +1482,7 @@
       this.lblUsed.setText(this.gs.dailyMode
         ? ('Echoes ' + w.echoesUsed + '   \u00b7   Swift under ' + fmtTime(this.gs.def.parFrames || 0))
         : ('Echoes used ' + w.echoesUsed + '   \u00b7   Par ' + this.gs.def.par));
+      if (this.lblEmbers && window.EchoShop) this.lblEmbers.setText('Embers  ' + EchoShop.fmt(EchoShop.balance()));
     },
     toast: function (s) {
       var t = this.toastT; t.setText(s); this.tweens.killTweensOf(t); t.setAlpha(0).setY(104);
@@ -1449,6 +1620,7 @@
       c.add(txt(this, VW / 2, VH / 2 + 50, 'Echoes  ' + r.used + '   \u00b7   Par  ' + r.par + '   \u00b7   Time  ' + fmtTime(r.frames) + '   \u00b7   Citadel  ' + total, 15, PALE));
       var flavor = r.stars < 3 ? 'Finish at par for three stars.' : (r.newBest ? 'Flawless. The curse trembles.' : 'Flawless.');
       if (r.unlocks && r.unlocks.length) flavor = 'Unlocked: ' + r.unlocks.map(function (u) { return u.name; }).join(' · ');
+      if (r.embersGained || r.xpGained) flavor = [r.embersGained ? ('+' + r.embersGained + ' Embers') : '', r.xpGained ? ('+' + r.xpGained + ' season XP') : '', flavor].filter(Boolean).join('   ·   ');
       var flavorT = txt(this, VW / 2, VH / 2 + 74, flavor, 14, (r.unlocks && r.unlocks.length) || r.stars === 3 ? CYAN : DIM);
       flavorT.setWordWrapWidth(Math.min(480, VW - 80));
       c.add(flavorT);
@@ -1502,7 +1674,12 @@
         });
       })(i);
       c.add(txt(this, VW / 2, y + 132, 'SCORE  ' + r.score, 26, GOLD, 'Jacquard'));
-      c.add(txt(this, VW / 2, y + 156, 'Time  ' + fmtTime(r.frames) + '    ·    Swift under  ' + fmtTime(r.parFrames || 0) + '    ·    Echoes  ' + r.used, 13, PALE));
+      var earnedLine = 'Time  ' + fmtTime(r.frames) + '    ·    Swift under  ' + fmtTime(r.parFrames || 0) + '    ·    Echoes  ' + r.used;
+      if (r.embersGained) earnedLine += '    ·    +' + r.embersGained + ' Embers';
+      if (r.xpGained) earnedLine += '    ·    +' + r.xpGained + ' XP';
+      var earnedT = txt(this, VW / 2, y + 156, earnedLine, 13, PALE);
+      earnedT.setWordWrapWidth(pw - 36);
+      c.add(earnedT);
       var boardHead = y + 182;
       if (r.unlocks && r.unlocks.length) {
         var ul = txt(this, VW / 2, y + 178, 'Unlocked  ' + r.unlocks.map(function (u) { return u.name; }).join('  ·  '), 14, CYAN);
@@ -1806,7 +1983,13 @@
       for (var x = 0; x < VW; x += 48) { this.add.image(x, VH - 72, 'tiles', 13 + (x / 48) % 9).setOrigin(0).setScale(3); this.add.image(x, VH - 24, 'tiles', 22 + (x / 48) % 9).setOrigin(0).setScale(3); }
       // echoes and hero
       var hx = UI.portrait ? VW * 0.5 : 250, hy = UI.portrait ? VH - 120 : VH - 72;
-      this._look = window.EchoCosmetics ? EchoCosmetics.look() : null;
+      if (window.EchoShop) {
+        try {
+          EchoShop.reconcile(Save.data, window.EchoDaily ? EchoDaily.loadState() : null);
+          EchoShop.noteProgress({});
+        } catch (e) {}
+      }
+      this._look = wearNow();
       var echoTint = (this._look && this._look.trailTint) || 0x7fdcff;
       var echoGlow = (this._look && this._look.trailTint) || 0x3fb8d8;
       [[-120, 0.25, 3], [-62, 0.4, 1]].forEach(function (e) {
@@ -1822,13 +2005,18 @@
       this.knightHome = { x: hx, y: hy, s: UI.portrait ? 2.4 : 3 };
       this.cape = makeCape(this, 4);
       this.actT = 0;
+      var mote = (this._look && this._look.trailTint) || 0x8ff3ff;
       this.add.particles(0, 0, 'pix', { x: { min: hx - 160, max: hx + 30 }, y: { min: hy - 140, max: hy }, lifespan: 1600, speedY: { min: -30, max: -10 },
-        scale: { start: 1, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: [0x8ff3ff, 0x3fb8d8], blendMode: 'ADD', frequency: 90 });
+        scale: { start: 1, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: [mote, 0x3fb8d8], blendMode: 'ADD', frequency: 90 });
       this.add.image(0, 0, 'vignette').setOrigin(0).setAlpha(0.9);
       // title
       var tx = UI.portrait ? VW / 2 : VW * 0.66;
       var titleSize = UI.portrait ? 84 : 120;
-      var t1 = txt(this, tx, UI.portrait ? 96 : 100, 'Echo Run', titleSize, GOLD, 'Jacquard'); t1.setShadow(4, 6, '#3a0a14', 0, true, true);
+      var t1 = txt(this, tx, UI.portrait ? 96 : 100, 'Echo Run', titleSize, GOLD, 'Jacquard'); t1.setShadow(4, 6, '#3a0a14', 0, true, true).setDepth(4);
+      if (this._look && this._look.frameStyle) {
+        var frame = this.add.graphics().setDepth(3);
+        drawFrame(frame, tx, UI.portrait ? 96 : 100, UI.portrait ? Math.min(VW - 36, 420) : 480, UI.portrait ? 72 : 92, this._look.frameStyle);
+      }
       this.tweens.add({ targets: t1, y: (UI.portrait ? 90 : 94), duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       var orn = this.add.graphics();
       var ornY = UI.portrait ? 148 : 158;
@@ -1838,37 +2026,48 @@
       tag.setWordWrapWidth(Math.min(560, VW - 36));
       var cont = Save.data.unlocked > 1 || Object.keys(Save.data.stars).length;
       var bw = Math.min(300, VW - 48);
-      var gap = 7;
-      var cursor = UI.portrait ? ornY + 96 : ornY + 78;
+      var gap = UI.portrait ? 8 : 4;
+      var cursor = UI.portrait ? ornY + 88 : ornY + 64;
       function row(h) { var c = cursor + h / 2; cursor += h + gap; return c; }
+      function bh(land, port) { return UI.portrait ? port : land; }
       var dailyDate = window.EchoDaily ? EchoDaily.londonDate(new Date()) : '';
       var dailyNum = window.EchoDaily ? EchoDaily.dayNumber(dailyDate) : 1;
       var dailyPeek = window.EchoDaily ? EchoDaily.peek(dailyDate) : { consumed: false };
       var dailyLabel = 'Daily #' + dailyNum + (dailyPeek.consumed ? '   ·   Practice' : '');
-      button(this, tx, row(44), bw, 44, cont ? 'Continue' : 'Begin', function () {
+      button(this, tx, row(bh(42, 44)), bw, bh(42, 44), cont ? 'Continue' : 'Begin', function () {
         var next = Math.min(LEVELS.length - 1, Save.data.unlocked - 1);
         fadeTo(self, 'Game', { level: next });
       }, { size: 22, color: GOLD });
-      button(this, tx, row(40), bw, 40, dailyLabel, function () {
+      button(this, tx, row(bh(36, 40)), bw, bh(36, 40), dailyLabel, function () {
         fadeTo(self, 'Game', { daily: true });
       }, { size: 16, color: GOLD });
-      button(this, tx, row(38), bw, 38, 'Chambers', function () { fadeTo(self, 'Select'); }, { size: 18 });
-      var yRow = row(34);
-      button(this, tx - bw * 0.26, yRow, bw * 0.46, 34, 'Settings', function () { openSettings(self); }, { size: 15 });
-      button(this, tx + bw * 0.26, yRow, bw * 0.46, 34, 'Credits', function () { openCredits(self); }, { size: 15 });
-      var yRow2 = row(34);
-      button(this, tx - bw * 0.26, yRow2, bw * 0.46, 34, 'Wardrobe', function () { fadeTo(self, 'Wardrobe'); }, { size: 15 });
-      button(this, tx + bw * 0.26, yRow2, bw * 0.46, 34, 'Ledger', function () { openBoard(self); }, { size: 15 });
+      button(this, tx, row(bh(34, 38)), bw, bh(34, 38), 'Chambers', function () { fadeTo(self, 'Select'); }, { size: 18 });
+      var yShop = row(bh(32, 36));
+      button(this, tx - bw * 0.26, yShop, bw * 0.46, bh(32, 36), 'Style shop', function () { fadeTo(self, 'Shop'); }, { size: 15, color: GOLD });
+      button(this, tx + bw * 0.26, yShop, bw * 0.46, bh(32, 36), 'Season', function () { fadeTo(self, 'Season'); }, { size: 15, color: GOLD });
+      var yRow = row(bh(32, 36));
+      button(this, tx - bw * 0.26, yRow, bw * 0.46, bh(32, 36), 'Wardrobe', function () { fadeTo(self, 'Wardrobe'); }, { size: 15 });
+      button(this, tx + bw * 0.26, yRow, bw * 0.46, bh(32, 36), 'Ledger', function () { openBoard(self); }, { size: 15 });
+      var yRow2 = row(bh(32, 36));
+      button(this, tx - bw * 0.26, yRow2, bw * 0.46, bh(32, 36), 'Settings', function () { openSettings(self); }, { size: 15 });
+      button(this, tx + bw * 0.26, yRow2, bw * 0.46, bh(32, 36), 'Credits', function () { openCredits(self); }, { size: 15 });
       var mute = iconButton(this, VW - 40, 40, 22, Save.data.muted ? 'mute' : 'sound', function () { Snd.toggleMute(); self.syncMute && self.syncMute(); });
       this.syncMute = function () {
         var ig = mute.list && mute.list[1]; if (!ig) return;
         ig.clear(); icon(ig, Save.data.muted ? 'mute' : 'sound', 20);
       };
-      txt(this, tx, VH - 26, '\u2605 ' + earnedStars() + ' earned      ' + Save.totalStars() + ' / ' + (LEVELS.length * 3) + ' chambers', 14, DIM);
-      if (window.EchoCosmetics) {
-        var pending = EchoCosmetics.pending();
-        if (pending.length) txt(this, tx, cursor + 8, 'Unlocked: ' + pending.map(function (p) { return p.name; }).join(' · '), 13, CYAN);
+      var embersN = window.EchoShop ? EchoShop.fmt(EchoShop.balance()) : '0';
+      var seasonNote = '';
+      if (window.EchoShop) {
+        var passNow = EchoShop.pass();
+        if (passNow.banner) seasonNote = '   \u00b7   new season';
+        else if (EchoShop.claimable()) seasonNote = '   \u00b7   reward ready';
       }
+      var pending = window.EchoCosmetics ? EchoCosmetics.pending() : [];
+      if (pending.length) seasonNote += '   \u00b7   new cloth';
+      var foot = txt(this, tx, VH - (UI.portrait ? 36 : 28), 'Embers  ' + embersN + '      \u2605 ' + earnedStars() + '      ' + Save.totalStars() + ' / ' + (LEVELS.length * 3) + seasonNote, 14, seasonNote ? CYAN : '#e9dcff');
+      foot.setShadow(2, 2, '#05030a', 0, true, true);
+      foot.setWordWrapWidth(Math.min(bw + 40, VW - 24));
       this.input.keyboard.on('keydown-M', function () { Snd.toggleMute(); self.syncMute && self.syncMute(); });
       this.cameras.main.fadeIn(500, 5, 3, 10);
       if (this.sound.locked) this.sound.once('unlocked', function () { Snd.musicFor('music_menu', self); }); else Snd.musicFor('music_menu', this);
@@ -1912,7 +2111,7 @@
         stepCape(this.cape, k.x - (k.flipX ? -8 : 8), k.y - 36, k.flipX ? 0.8 : -1.1, 12);
         drawCape(this.cape, (this._look && this._look.cape) || 0x8a1830, 7);
         this.cape.g.setScale(1);
-        if (this.crestG) drawCrest(this.crestG, k.x, k.y - 78, 10);
+        if (this.crestG) drawCrest(this.crestG, k.x, k.y - 78, 10, this._look && this._look.crestStyle);
       }
     }
   });
@@ -1974,101 +2173,508 @@
     }
   });
 
-  // ---------------- Wardrobe ----------------
+  // ---------------- Wardrobe, shop, season ----------------
+  function itemSwatch(scene, item, size) {
+    var s = size || 42;
+    var g = scene.add.graphics();
+    var rc = rarityColor(item && item.r);
+    g.fillStyle(0x140e22, 1).fillRoundedRect(-s / 2, -s / 2, s, s, 8);
+    g.lineStyle(2, rc, 1).strokeRoundedRect(-s / 2, -s / 2, s, s, 8);
+    if (!item) return g;
+    if (item.cat === 'knight' || item.kind === 'knight') {
+      g.fillStyle(item.cape || 0x6a1020, 1).fillTriangle(-s * 0.28, -s * 0.02, 0, s * 0.32, s * 0.28, -s * 0.02);
+      g.fillStyle(item.tint || 0xd8d0e4, 1).fillRoundedRect(-s * 0.14, -s * 0.24, s * 0.28, s * 0.34, 3);
+    } else if (item.cat === 'trail' || item.kind === 'trail') {
+      g.fillStyle(item.trail || 0x8ff3ff, 0.95);
+      for (var i = 0; i < 4; i++) g.fillCircle(-s * 0.28 + i * s * 0.18, Math.sin(i * 1.4) * 3, Math.max(2, 5 - i));
+    } else if (item.cat === 'crest' || item.kind === 'crest') paintCrest(g, 0, 2, s * 0.3, item.style || (item.kind === 'crest' ? 'streak' : 'thorn'));
+    else paintFrame(g, 0, 0, s - 16, s - 18, item.style || 'arch');
+    return g;
+  }
+  function paintLook(scene, look, at, scale) {
+    var echo = scene.preview.echoes[0];
+    if (echo) echo.setTint((look && look.trailTint) || 0x7fdcff);
+    var k = scene.preview.knight;
+    if (k) { if (look && look.tint) k.setTint(look.tint); else if (k.clearTint) k.clearTint(); }
+    if (scene.preview.cape) {
+      stepCape(scene.preview.cape, at.x - 8, at.y - 40, -1, 12);
+      drawCape(scene.preview.cape, (look && look.cape) || 0x8a1830, UI.portrait ? 6 : 8);
+    }
+    if (scene.preview.crest) {
+      scene.preview.crest.clear();
+      if (look && look.crest) drawCrest(scene.preview.crest, at.x, at.y - Math.round(34 * scale), Math.max(8, scale * 4), look.crestStyle);
+    }
+    if (scene.preview.card) {
+      scene.preview.card.clear();
+      if (look && look.frameStyle && scene.preview.cardT && !UI.portrait) {
+        drawFrame(scene.preview.card, at.x, at.y - Math.round(58 * scale), Math.round(46 * scale), Math.round(18 * scale), look.frameStyle);
+        scene.preview.cardT.setVisible(true).setPosition(at.x, at.y - Math.round(58 * scale));
+      } else if (scene.preview.cardT) scene.preview.cardT.setVisible(false);
+    }
+  }
+
   var Wardrobe = new Phaser.Class({
     Extends: Phaser.Scene,
     initialize: function Wardrobe() { Phaser.Scene.call(this, { key: 'Wardrobe' }); },
-    init: function () { this._leaving = false; },
+    init: function () {
+      this._leaving = false; this.tab = 'knight'; this.page = 0;
+      var picked = ((window.location.hash || '').match(/tab=(knight|trail|crest|frame)/) || [])[1];
+      if (picked) this.tab = picked;
+    },
     create: function () {
       var self = this;
       if (window.EchoCosmetics) EchoCosmetics.acknowledge();
       backdrop(this, 'nave', null);
       this.add.image(0, 0, 'vignette').setOrigin(0).setAlpha(0.88);
-      txt(this, VW / 2, UI.portrait ? 36 : 32, 'Wardrobe', UI.portrait ? 48 : 44, GOLD, 'Jacquard');
-      txt(this, VW / 2, UI.portrait ? 68 : 60, 'Earned with stars. Nothing here is for sale.', 14, DIM);
-      var items = window.EchoCosmetics ? EchoCosmetics.items() : [];
-      this.preview = { knight: null, echoes: [], cape: null, crest: null };
-      var px = UI.portrait ? VW / 2 : Math.min(230, VW * 0.28);
-      var py = UI.portrait ? 168 : VH * 0.58;
+      var px = UI.portrait ? VW / 2 : Math.min(200, VW * 0.22);
+      txt(this, UI.portrait ? VW / 2 : px, UI.portrait ? 32 : 36, 'Wardrobe', UI.portrait ? 42 : 40, GOLD, 'Jacquard');
+      var sub = txt(this, UI.portrait ? VW / 2 : px, UI.portrait ? 56 : 64, UI.portrait ? 'Claimed cloth. The climb does not change.' : 'Star cloth, and cloth you have claimed.\nNothing here changes the climb.', 13, DIM);
+      sub.setWordWrapWidth(UI.portrait ? VW - 40 : 280);
+      this.preview = { echoes: [], knight: null, cape: null, crest: null, card: null, cardT: null };
+      var py = UI.portrait ? 248 : VH * 0.62;
       this.previewAt = { x: px, y: py };
-      var scale = UI.portrait ? 2.2 : 3;
-      this.preview.echoes.push(this.add.sprite(px - 54, py, 'hero', 1).setOrigin(0.5, 60 / 64).setScale(scale * 0.92).setAlpha(0.45));
+      var scale = UI.portrait ? 2 : 2.8;
+      this.preview.echoes.push(this.add.sprite(px - 48, py, 'hero', 1).setOrigin(0.5, 60 / 64).setScale(scale * 0.92).setAlpha(0.45));
       this.preview.knight = this.add.sprite(px, py, 'hero', 0).setOrigin(0.5, 60 / 64).setScale(scale).play('h_idle');
       this.preview.cape = makeCape(this, 5);
       this.preview.crest = this.add.graphics().setDepth(6);
-      this.status = txt(this, px, py + 78, '', 13, DIM);
-      var listX = UI.portrait ? VW / 2 : VW * 0.68;
-      var top = UI.portrait ? 250 : 92;
-      var bottom = VH - 64;
-      var rowH = Math.max(34, Math.min(44, Math.floor((bottom - top) / Math.max(1, items.length))));
-      this.rows = [];
-      items.forEach(function (item, i) {
-        var y = top + rowH * i + rowH / 2;
-        var w = Math.min(UI.portrait ? VW - 36 : 420, VW - 24);
-        var b = button(self, listX, y, w, rowH - 6, item.name, function () { self.choose(item); }, { size: 14 });
-        b.item = item;
-        self.rows.push(b);
+      this.preview.card = this.add.graphics().setDepth(6);
+      this.preview.cardT = txt(this, px, py - 150, 'Echo', 16, GOLD, 'Jacquard').setVisible(false);
+      this.status = txt(this, px, py + Math.round(28 * scale), '', 13, DIM);
+      this.status.setWordWrapWidth(UI.portrait ? VW - 48 : 260);
+      var names = [['knight', 'Cloaks'], ['trail', 'Wakes'], ['crest', 'Crests'], ['frame', 'Frames']];
+      var tabW = Math.min(130, (Math.min(VW - 24, UI.portrait ? VW - 16 : VW * 0.62)) / names.length - 6);
+      var tabX0 = UI.portrait ? VW / 2 : (VW * 0.34 + (VW - 20) / 2) / 1;
+      if (!UI.portrait) tabX0 = VW * 0.67;
+      this.tabs = names.map(function (n, i) {
+        var b = button(self, tabX0 + (i - 1.5) * (tabW + 6), UI.portrait ? 96 : 36, tabW, 30, n[1], function () {
+          self.tab = n[0]; self.page = 0; self.refresh();
+        }, { size: 13 });
+        b.cat = n[0];
+        return b;
       });
-      button(this, UI.portrait ? VW / 2 : 90, VH - 32, 140, 36, '\u25c2 Back', function () { fadeTo(self, 'Title'); }, { size: 16 });
-      this.input.keyboard.once('keydown-ESC', function () { fadeTo(self, 'Title'); });
+      var bw = Math.min(150, (VW - 28) / 3);
+      button(this, VW / 2 - bw - 6, VH - 28, bw, 34, '\u25c2 Back', function () { fadeTo(self, 'Title'); }, { size: 15 });
+      button(this, VW / 2, VH - 28, bw, 34, 'Style shop', function () { fadeTo(self, 'Shop'); }, { size: 14, color: GOLD });
+      button(this, VW / 2 + bw + 6, VH - 28, bw, 34, 'Season', function () { fadeTo(self, 'Season'); }, { size: 14, color: GOLD });
+      this.input.keyboard.on('keydown-ESC', function () { fadeTo(self, 'Title'); });
       this.refresh();
       this.cameras.main.fadeIn(300, 5, 3, 10);
       if (this.sound.locked) this.sound.once('unlocked', function () { Snd.musicFor('music_menu', self); }); else Snd.musicFor('music_menu', this);
       if (window.EchoNav) EchoNav.sync();
     },
-    choose: function (item) {
-      if (!window.EchoCosmetics) return;
-      var stars = earnedStars();
-      var data = EchoCosmetics.loadCosmetics();
-      var crest = !!(data.crestUnlocked || (window.EchoDaily && EchoDaily.streak() >= 3));
-      if (!EchoCosmetics.isUnlocked(item, stars, crest)) {
-        var need = item.streak ? 'Clear three dawns in a row.' : (item.stars + ' stars to unlock.');
-        this.status.setText(need);
-        this.status.setColor('#ffb4a8');
-        Snd.play('thunk', 0.25, 0.8);
-        return;
+    entries: function () {
+      var list = [], cat = this.tab;
+      if (window.EchoCosmetics) EchoCosmetics.items().forEach(function (it) { if (it.kind === cat) list.push({ source: 'star', item: it }); });
+      if (window.EchoShop) {
+        EchoShop.loadShop().own.forEach(function (id) {
+          var it = EchoShop.find(id);
+          if (it && it.cat === cat) list.push({ source: 'shop', item: it });
+        });
+        if (cat === 'crest') list.push({ source: 'badge', item: EchoShop.find('fourfold') });
       }
-      EchoCosmetics.equip(item.id);
+      return list;
+    },
+    choose: function (entry) {
+      var item = entry.item;
+      if (!item) return;
+      if (entry.source === 'star') {
+        if (!window.EchoCosmetics) return;
+        var stars = earnedStars();
+        var data = EchoCosmetics.loadCosmetics();
+        var crest = !!(data.crestUnlocked || (window.EchoDaily && EchoDaily.streak() >= 3));
+        if (!EchoCosmetics.isUnlocked(item, stars, crest)) {
+          this.status.setText(item.streak ? 'Clear three dawns in a row.' : (item.stars + ' stars to unlock.'));
+          this.status.setColor('#ffb4a8');
+          Snd.play('thunk', 0.25, 0.8);
+          return;
+        }
+        if (window.EchoShop) EchoShop.clearSlot(item.kind);
+        EchoCosmetics.equip(item.id);
+      } else if (entry.source === 'badge') {
+        var lit = EchoShop.equip('fourfold');
+        if (!lit.ok) {
+          this.status.setText('Locked. It lights when a knight has walked all four games.');
+          this.status.setColor('#ffb4a8');
+          Snd.play('thunk', 0.25, 0.8);
+          return;
+        }
+      } else {
+        EchoShop.equip(item.id);
+      }
       Snd.play('uiselect', 0.45);
       this.refresh();
     },
     refresh: function () {
       var self = this;
-      var look = window.EchoCosmetics ? EchoCosmetics.look() : { knight: 'ash', trail: 'pale', crest: false };
-      var data = window.EchoCosmetics ? EchoCosmetics.loadCosmetics() : {};
+      if (this.rows) this.rows.forEach(function (r) { r.destroy(); });
+      this.rows = [];
+      var look = wearNow();
       var stars = earnedStars();
       var streak = window.EchoDaily ? EchoDaily.streak() : 0;
-      var crest = !!(data.crestUnlocked || streak >= 3);
-      var k = this.preview.knight;
-      if (k) { if (look.tint) k.setTint(look.tint); else k.clearTint(); }
-      this.preview.echoes.forEach(function (e) { e.setTint(look.trailTint || 0x7fdcff); });
-      if (this.preview.cape) {
-        var p = this.previewAt;
-        stepCape(this.preview.cape, p.x - 8, p.y - 40, -1, 12);
-        drawCape(this.preview.cape, look.cape || 0x8a1830, UI.portrait ? 6 : 8);
-      }
-      if (this.preview.crest) {
-        this.preview.crest.clear();
-        if (look.crest) drawCrest(this.preview.crest, this.previewAt.x, this.previewAt.y - 72, 11);
-      }
+      var data = window.EchoCosmetics ? EchoCosmetics.loadCosmetics() : {};
+      var crestOpen = !!(data.crestUnlocked || streak >= 3);
+      paintLook(this, look, this.previewAt, UI.portrait ? 2 : 2.8);
+      var em = window.EchoShop ? ('     Embers ' + EchoShop.fmt(EchoShop.balance())) : '';
       this.status.setColor(DIM);
-      this.status.setText('\u2605 ' + stars + '     streak ' + streak + (crest ? '     crest earned' : ''));
-      this.rows.forEach(function (b) {
-        var item = b.item;
-        var on = (item.kind === 'knight' && look.knight === item.id) || (item.kind === 'trail' && look.trail === item.id) || (item.kind === 'crest' && look.crest);
-        var open = EchoCosmetics.isUnlocked(item, stars, crest);
-        var label = item.name;
-        if (!open) label += item.streak ? '    ·    3 dawns' : ('    ·    ' + item.stars + ' stars');
-        else if (on) label += '    ·    worn';
-        b.label.setText(label);
+      this.status.setText('\u2605 ' + stars + '     streak ' + streak + (crestOpen ? '     crest earned' : '') + em);
+      this.tabs.forEach(function (b) { b.label.setColor(b.cat === self.tab ? GOLD : PALE); });
+      var all = this.entries();
+      var top = UI.portrait ? 340 : 78;
+      var bottom = VH - 58;
+      var rowH = UI.portrait ? 42 : 40;
+      var pageSize = Math.max(3, Math.floor((bottom - top) / rowH));
+      var pages = Math.max(1, Math.ceil(all.length / pageSize));
+      if (this.page >= pages) this.page = pages - 1;
+      if (this.page < 0) this.page = 0;
+      var slice = all.slice(this.page * pageSize, this.page * pageSize + pageSize);
+      var listX = UI.portrait ? VW / 2 : VW * 0.67;
+      var w = Math.min(UI.portrait ? VW - 28 : 460, VW - 24);
+      if (!slice.length) {
+        var empty = txt(this, listX, top + 30, this.tab === 'frame' ? 'No frame yet.\nThe Style shop and the Season pass keep them.' : 'Nothing in this rack yet.', 14, DIM);
+        empty.setWordWrapWidth(w - 20);
+        this.rows.push(empty);
+      }
+      slice.forEach(function (entry, i) {
+        var y = top + rowH * i + rowH / 2;
+        var b = button(self, listX, y, w, rowH - 6, '', function () { self.choose(entry); }, { size: 14 });
+        var sw = itemSwatch(self, entry.item, 28);
+        sw.setPosition(-w / 2 + 22, 0);
+        b.add(sw);
+        b.label.setOrigin(0, 0.5).setPosition(-w / 2 + 44, 0);
+        var item = entry.item;
+        var on = false, open = true, extra = '';
+        if (entry.source === 'star') {
+          open = EchoCosmetics.isUnlocked(item, stars, crestOpen);
+          on = open && ((item.kind === 'knight' && look.knight === item.id) || (item.kind === 'trail' && look.trail === item.id) || (item.kind === 'crest' && look.crestId === 'streak'));
+          if (!open) extra = item.streak ? '    ·    3 dawns' : ('    ·    ' + item.stars + ' stars');
+          else if (on) extra = '    ·    worn';
+        } else if (entry.source === 'badge') {
+          open = !!(window.EchoShop && EchoShop.fourfoldLit());
+          on = open && look.crestId === 'fourfold';
+          extra = on ? '    ·    worn' : (open ? '    ·    ready' : '    ·    locked');
+        } else {
+          on = (item.cat === 'knight' && look.knight === item.id) || (item.cat === 'trail' && look.trail === item.id) || (item.cat === 'frame' && look.frame === item.id) || (item.cat === 'crest' && look.crestId === item.id);
+          extra = on ? '    ·    worn' : '    ·    owned';
+        }
+        b.label.setText(item.name + extra);
         b.label.setColor(open ? (on ? GOLD : PALE) : '#6d6284');
+        self.rows.push(b);
       });
+      if (pages > 1) {
+        var pager = txt(this, listX, bottom + 8, (this.page + 1) + ' / ' + pages, 13, DIM);
+        this.rows.push(pager);
+        this.rows.push(button(this, listX - 70, bottom + 8, 70, 26, 'Prev', function () { self.page--; self.refresh(); }, { size: 12 }));
+        this.rows.push(button(this, listX + 70, bottom + 8, 70, 26, 'Next', function () { self.page++; self.refresh(); }, { size: 12 }));
+      }
     },
     update: function () {
       var k = this.preview && this.preview.knight;
       if (!k || this._leaving) return;
       var s = k.scaleX;
       k.setScale(s, s * (1 + Math.sin(this.time.now / 280) * 0.015));
+    }
+  });
+
+  function shopRows(tab) {
+    if (!window.EchoShop) return [];
+    var today = EchoShop.londonDate(new Date());
+    if (tab === 'featured') return EchoShop.featured(today);
+    return EchoShop.shopItems(tab);
+  }
+
+  var Shop = new Phaser.Class({
+    Extends: Phaser.Scene,
+    initialize: function Shop() { Phaser.Scene.call(this, { key: 'Shop' }); },
+    init: function (data) { this._leaving = false; this.tab = 'featured'; this.page = 0; this._confirmId = data && data.confirm; this.previewItem = null; },
+    create: function () {
+      var self = this;
+      if (window.EchoShop) {
+        try { EchoShop.reconcile(Save.data, window.EchoDaily ? EchoDaily.loadState() : null); } catch (e) {}
+      }
+      backdrop(this, 'forge', null);
+      this.add.image(0, 0, 'vignette').setOrigin(0).setAlpha(0.9);
+      var px = UI.portrait ? VW * 0.22 : Math.min(190, VW * 0.2);
+      var py = UI.portrait ? 168 : VH * 0.64;
+      this.previewAt = { x: px, y: py };
+      this.preview = { echoes: [], knight: null, cape: null, crest: null, card: null, cardT: null };
+      var scale = UI.portrait ? 1.7 : 2.6;
+      this.preview.echoes.push(this.add.sprite(px - 40, py, 'hero', 1).setOrigin(0.5, 60 / 64).setScale(scale * 0.9).setAlpha(0.4));
+      this.preview.knight = this.add.sprite(px, py, 'hero', 0).setOrigin(0.5, 60 / 64).setScale(scale).play('h_idle');
+      this.preview.cape = makeCape(this, 5);
+      this.preview.crest = this.add.graphics().setDepth(6);
+      this.preview.card = this.add.graphics().setDepth(6);
+      this.preview.cardT = txt(this, px, py, 'Echo', 14, GOLD, 'Jacquard').setVisible(false);
+      this.hint = txt(this, px, py + Math.round(26 * scale), '', 12, DIM);
+      this.hint.setWordWrapWidth(UI.portrait ? 150 : 240);
+      if (UI.portrait) {
+        this.preview.knight.setVisible(false);
+        this.preview.echoes.forEach(function (e) { e.setVisible(false); });
+        this.preview.cape.g.setVisible(false);
+        this.preview.crest.setVisible(false);
+        this.preview.card.setVisible(false);
+        this.preview.cardT.setVisible(false);
+        this.hint.setVisible(false);
+      }
+      button(this, UI.portrait ? 70 : 78, VH - 26, UI.portrait ? 120 : 130, 32, '\u25c2 Back', function () { fadeTo(self, 'Title'); }, { size: 15 });
+      button(this, UI.portrait ? VW - 78 : VW - 90, VH - 26, UI.portrait ? 130 : 150, 32, 'Season', function () { fadeTo(self, 'Season'); }, { size: 14, color: GOLD });
+      this.input.keyboard.on('keydown-ESC', function () { if (self.closeConfirm()) return; fadeTo(self, 'Title'); });
+      this.paint();
+      if (this._confirmId && window.EchoShop) {
+        var item = this._confirmId === 'featured' ? EchoShop.featured(EchoShop.londonDate(new Date()))[0] : EchoShop.find(this._confirmId);
+        if (item) this.openConfirm(item);
+      }
+      this.cameras.main.fadeIn(280, 5, 3, 10);
+      if (this.sound.locked) this.sound.once('unlocked', function () { Snd.musicFor('music_menu', self); }); else Snd.musicFor('music_menu', this);
+      if (window.EchoNav) EchoNav.sync();
+    },
+    closeConfirm: function () {
+      if (!this._confirm) return false;
+      this._confirm.destroy();
+      this._confirm = null;
+      this.previewItem = null;
+      this.paintKnight();
+      return true;
+    },
+    paintKnight: function () {
+      var look = wearNow();
+      var item = this.previewItem;
+      if (item) {
+        if (item.cat === 'knight') { look.tint = item.tint || null; look.cape = item.cape || look.cape; }
+        else if (item.cat === 'trail') { look.trailTint = item.trail || null; look.trailStyle = item.style || null; }
+        else if (item.cat === 'crest') { look.crest = true; look.crestStyle = item.style || 'thorn'; }
+        else if (item.cat === 'frame') look.frameStyle = item.style || 'arch';
+      }
+      paintLook(this, look, this.previewAt, UI.portrait ? 1.7 : 2.6);
+      if (this.hint) this.hint.setText(item ? item.blurb : 'Cosmetic only.');
+    },
+    paint: function () {
+      var self = this;
+      if (this.ui) this.ui.destroy();
+      this.ui = this.add.container(0, 0);
+      var today = window.EchoShop ? EchoShop.londonDate(new Date()) : '';
+      var em = window.EchoShop ? EchoShop.fmt(EchoShop.balance()) : '0';
+      this.ui.add(txt(this, UI.portrait ? VW / 2 : VW * 0.66, UI.portrait ? 28 : 24, 'Style shop', UI.portrait ? 36 : 34, GOLD, 'Jacquard'));
+      var purse = txt(this, VW - 16, UI.portrait ? 28 : 24, 'Embers  ' + em, 14, GOLD);
+      purse.setOrigin(1, 0.5);
+      this.ui.add(purse);
+      var names = [['featured', 'Featured'], ['knight', 'Cloaks'], ['trail', 'Wakes'], ['crest', 'Crests'], ['frame', 'Frames']];
+      var span = UI.portrait ? VW - 16 : Math.min(640, VW * 0.7);
+      var x0 = UI.portrait ? VW / 2 : VW * 0.66;
+      var tabW = span / names.length - 6;
+      names.forEach(function (n, i) {
+        var b = button(self, x0 + (i - 2) * (tabW + 6), UI.portrait ? 64 : 56, tabW, 28, n[1], function () { self.tab = n[0]; self.page = 0; self.paint(); }, { size: 12, color: self.tab === n[0] ? GOLD : PALE });
+        self.ui.add(b);
+      });
+      var note = '';
+      if (this.tab === 'featured' && window.EchoShop) {
+        var ms = EchoShop.msUntilMidnight(new Date());
+        var hh = Math.floor(ms / 3600000), mm = Math.floor((ms % 3600000) / 60000);
+        note = 'Same four cloths for every knight · 25% off · London midnight in ' + hh + 'h ' + mm + 'm · no boxes, no chance';
+      } else note = 'Prices are fixed. A featured dawn is cheaper. Legendaries wait for that dawn. Nothing is sold for money.';
+      var noteT = txt(this, x0, UI.portrait ? 96 : 84, note, 12, DIM);
+      noteT.setWordWrapWidth(span);
+      this.ui.add(noteT);
+      var items = shopRows(this.tab);
+      var top = UI.portrait ? 136 : 108;
+      var bottom = VH - 52;
+      var rowH = this.tab === 'featured' ? (UI.portrait ? 64 : 68) : (UI.portrait ? 48 : 46);
+      var pageSize = Math.max(3, Math.floor((bottom - top) / rowH));
+      var pages = Math.max(1, Math.ceil(items.length / pageSize));
+      if (this.page >= pages) this.page = 0;
+      var slice = items.slice(this.page * pageSize, this.page * pageSize + pageSize);
+      var w = Math.min(span, UI.portrait ? VW - 20 : 560);
+      slice.forEach(function (item, i) {
+        var q = EchoShop.quote(item.id, today);
+        var y = top + i * rowH + rowH / 2;
+        var b = button(self, x0, y, w, rowH - 8, '', function () { self.openConfirm(item); }, { size: 14 });
+        var sw = itemSwatch(self, item, rowH > 60 ? 40 : 30);
+        sw.setPosition(-w / 2 + 28, 0);
+        b.add(sw);
+        var name = txt(self, -w / 2 + 56, rowH > 60 ? -10 : 0, item.name, rowH > 60 ? 16 : 14, q.owned ? GOLD : PALE);
+        name.setOrigin(0, 0.5);
+        b.add(name);
+        var rar = (EchoShop.RAR[item.r] ? EchoShop.RAR[item.r].n : '') + ' · ' + (EchoShop.CATS[item.cat] ? EchoShop.CATS[item.cat].n : '');
+        if (q.daily) rar += ' · featured';
+        var sub = txt(self, -w / 2 + 56, rowH > 60 ? 10 : 14, rar, 11, '#' + (EchoShop.RAR[item.r] ? EchoShop.RAR[item.r].c.slice(1) : 'ffd27a'));
+        sub.setOrigin(0, 0.5);
+        if (rowH > 60) b.add(sub); else name.setY(-8), b.add(sub.setY(8));
+        var chip = q.owned ? (q.item && EchoShop.loadShop().eq[item.cat] === item.id ? 'Worn' : 'Owned') : (q.blocked ? 'Featured dawn' : (EchoShop.fmt(q.price) + (q.daily ? '  -25%' : '')));
+        var chipT = txt(self, w / 2 - 16, 0, chip, 13, q.short ? '#ffb4a8' : GOLD);
+        chipT.setOrigin(1, 0.5);
+        b.add(chipT);
+        self.ui.add(b);
+      });
+      if (pages > 1) {
+        this.ui.add(button(this, x0 - 80, VH - 26, 70, 28, 'Prev', function () { self.page = (self.page + pages - 1) % pages; self.paint(); }, { size: 12 }));
+        this.ui.add(txt(this, x0, VH - 26, (this.page + 1) + ' / ' + pages, 13, DIM));
+        this.ui.add(button(this, x0 + 80, VH - 26, 70, 28, 'Next', function () { self.page = (self.page + 1) % pages; self.paint(); }, { size: 12 }));
+      }
+      this.paintKnight();
+    },
+    openConfirm: function (item) {
+      var self = this;
+      this.closeConfirm();
+      if (!window.EchoShop || !item) return;
+      var today = EchoShop.londonDate(new Date());
+      var q = EchoShop.quote(item.id, today);
+      var c = this.add.container(0, 0).setDepth(30);
+      this._confirm = c;
+      c.add(this.add.rectangle(0, 0, VW, VH, 0x05030a, 0.8).setOrigin(0).setInteractive());
+      var pw = Math.min(480, VW - 20), ph = Math.min(UI.portrait ? 460 : 360, VH - 16);
+      var top = (VH - ph) / 2;
+      c.add(panel(this, VW / 2, top + ph / 2, pw, ph));
+      var sw = itemSwatch(this, item, 54);
+      sw.setPosition(VW / 2, top + 58);
+      c.add(sw);
+      c.add(txt(this, VW / 2, top + 100, item.name, 28, GOLD, 'Jacquard'));
+      var blurb = txt(this, VW / 2, top + 128, item.blurb || '', 13, PALE);
+      blurb.setWordWrapWidth(pw - 48);
+      c.add(blurb);
+      var body, canBuy = false;
+      if (q.owned) body = 'Already yours. Wear it from the Wardrobe, or from here.';
+      else if (q.blocked) body = item.r === 'legendary'
+        ? 'Legendaries are only sold on a featured dawn, at the same discount for every knight.'
+        : 'This cloth is not for sale.';
+      else if (q.short) body = 'The citadel asks ' + EchoShop.fmt(q.price) + ' Embers.\nYou hold ' + EchoShop.fmt(q.balance) + '. You are short ' + EchoShop.fmt(q.short) + '.\n\nEmbers are earned by clearing chambers, by stars, by the daily chamber, and by streaks of dawns. They are not for sale.';
+      else {
+        canBuy = true;
+        body = (q.daily ? ('Was ' + EchoShop.fmt(q.full) + '. Today ' + EchoShop.fmt(q.price) + ', the same for every knight.') : (EchoShop.fmt(q.price) + ' Embers.')) + '\nYou hold ' + EchoShop.fmt(q.balance) + '.\nIt is worn at once. It does not change the climb.';
+      }
+      var bodyT = txt(this, VW / 2, top + 176, body, 14, PALE);
+      bodyT.setWordWrapWidth(pw - 44);
+      c.add(bodyT);
+      var y = top + ph - 36;
+      if (canBuy) {
+        c.add(button(this, VW / 2 - 78, y, 140, 36, 'Take it', function () {
+          var res = EchoShop.buy(item.id, today);
+          self.closeConfirm();
+          self.paint();
+          if (res.ok) Snd.play('fanfare', 0.35);
+          else Snd.play('thunk', 0.3, 0.8);
+        }, { size: 16, color: GOLD }));
+        c.add(button(this, VW / 2 + 78, y, 140, 36, 'Leave it', function () { self.closeConfirm(); }, { size: 15 }));
+      } else if (q.owned) {
+        c.add(button(this, VW / 2 - 78, y, 140, 36, 'Wear it', function () {
+          if (EchoShop.loadShop().eq[item.cat] !== item.id) EchoShop.equip(item.id);
+          self.closeConfirm();
+          self.paint();
+        }, { size: 15, color: GOLD }));
+        c.add(button(this, VW / 2 + 78, y, 140, 36, 'Leave it', function () { self.closeConfirm(); }, { size: 15 }));
+      } else {
+        c.add(button(this, VW / 2, y, 180, 36, q.short ? 'I will climb' : 'Leave it', function () { self.closeConfirm(); }, { size: 15, color: GOLD }));
+      }
+      this.previewItem = item;
+      this.paintKnight();
+    },
+    update: function () {
+      var k = this.preview && this.preview.knight;
+      if (!k || this._leaving) return;
+      var s = k.scaleX;
+      k.setScale(s, s * (1 + Math.sin(this.time.now / 300) * 0.015));
+    }
+  });
+
+  var Season = new Phaser.Class({
+    Extends: Phaser.Scene,
+    initialize: function Season() { Phaser.Scene.call(this, { key: 'Season' }); },
+    init: function () { this._leaving = false; this.page = 0; },
+    create: function () {
+      var self = this;
+      if (window.EchoShop) { try { EchoShop.noteProgress({}); } catch (e) {} }
+      backdrop(this, 'well', null);
+      this.add.image(0, 0, 'vignette').setOrigin(0).setAlpha(0.9);
+      button(this, 78, VH - 26, 130, 32, '\u25c2 Back', function () { fadeTo(self, 'Title'); }, { size: 15 });
+      button(this, VW - 90, VH - 26, 150, 32, 'Style shop', function () { fadeTo(self, 'Shop'); }, { size: 14, color: GOLD });
+      this.input.keyboard.on('keydown-ESC', function () { fadeTo(self, 'Title'); });
+      this.paint();
+      this.cameras.main.fadeIn(280, 5, 3, 10);
+      if (this.sound.locked) this.sound.once('unlocked', function () { Snd.musicFor('music_menu', self); }); else Snd.musicFor('music_menu', this);
+      if (window.EchoNav) EchoNav.sync();
+    },
+    paint: function () {
+      var self = this;
+      if (!window.EchoShop) return;
+      if (this.ui) this.ui.destroy();
+      this.ui = this.add.container(0, 0);
+      var p = EchoShop.pass();
+      var y = UI.portrait ? 28 : 22;
+      this.ui.add(txt(this, VW / 2, y, 'Season pass', UI.portrait ? 36 : 32, GOLD, 'Jacquard'));
+      this.ui.add(txt(this, VW / 2, y + 26, p.name + '  ·  every tier is free', 14, PALE));
+      var barW = Math.min(520, VW - 48), barY = y + 48;
+      var g = this.add.graphics();
+      g.fillStyle(0x120c1c, 1).fillRoundedRect(VW / 2 - barW / 2, barY, barW, 14, 7);
+      var frac = p.maxed ? 1 : Math.max(0, Math.min(1, p.into / p.need));
+      if (frac > 0) g.fillStyle(0xffd27a, 1).fillRoundedRect(VW / 2 - barW / 2, barY, Math.max(12, barW * frac), 14, 7);
+      g.lineStyle(1, 0xd89a3a, 0.9).strokeRoundedRect(VW / 2 - barW / 2, barY, barW, 14, 7);
+      this.ui.add(g);
+      var prog = p.maxed ? ('Tier ' + p.tier + ' / ' + p.tiers + '  ·  complete') : ('Tier ' + p.tier + ' / ' + p.tiers + '  ·  ' + p.into + ' / ' + p.need + ' XP');
+      prog += '  ·  ' + (p.days === 0 ? 'the vigil turns tonight' : (p.days + ' days left'));
+      this.ui.add(txt(this, VW / 2, barY + 26, prog, 13, GOLD));
+      var noteY = barY + 46;
+      if (p.banner) {
+        var bw = Math.min(640, VW - 24), bh = UI.portrait ? 148 : 112;
+        this.ui.add(panel(this, VW / 2, noteY + bh / 2, bw, bh));
+        var banner = txt(this, VW / 2, noteY + 18, 'The vigil turns. A new season has begun.', 15, GOLD, 'Jacquard');
+        this.ui.add(banner);
+        var detail = txt(this, VW / 2, noteY + 46, p.name + ' is open. Every tier is free. Cloth you already claimed stays in the Wardrobe.', 13, PALE);
+        detail.setWordWrapWidth(bw - 40);
+        this.ui.add(detail);
+        this.ui.add(button(this, VW / 2, noteY + bh - 20, 160, 28, 'I see it', function () { EchoShop.dismissBanner(); self.paint(); }, { size: 13, color: GOLD }));
+        noteY += bh + 8;
+      }
+      var help = txt(this, VW / 2, noteY + 8, 'XP from chambers you clear, stars on them, the daily chamber, and streaks. Rewards are cloth. If you already own it, the tier pays the Embers written on it.', 12, DIM);
+      help.setWordWrapWidth(Math.min(640, VW - 36));
+      this.ui.add(help);
+      var top = noteY + 36;
+      var bottom = VH - (UI.portrait ? 120 : 52);
+      var rowH = UI.portrait ? 46 : 36;
+      var pageSize = Math.max(4, Math.floor((bottom - top) / rowH));
+      var pages = Math.max(1, Math.ceil(EchoShop.TIERS / pageSize));
+      if (this.page >= pages) this.page = pages - 1;
+      var start = this.page * pageSize;
+      var ready = EchoShop.claimable();
+      for (var n = 0; n < pageSize && start + n < EchoShop.TIERS; n++) {
+        (function (tier) {
+          var reward = EchoShop.tierReward(tier);
+          var reached = p.tier >= tier;
+          var done = p.claimed.indexOf(tier) >= 0;
+          var owned = reward && EchoShop.owned(reward.item.id);
+          var yRow = top + n * rowH + rowH / 2;
+          var w = Math.min(680, VW - 28);
+          var label = (tier < 10 ? '0' : '') + tier + '   ' + (reward ? reward.item.name : '—');
+          if (done) label += '    ·    kept';
+          else if (reached && owned) label += '    ·    claim ' + reward.keep + ' Embers';
+          else if (reached) label += '    ·    claim';
+          else label += '    ·    locked';
+          var b = button(self, VW / 2, yRow, w, rowH - 6, '', reached && !done ? function () {
+            var res = EchoShop.claim(tier);
+            if (res.ok) Snd.play('star', 0.4, 1);
+            else Snd.play('thunk', 0.25, 0.8);
+            self.paint();
+          } : function () {}, { size: 14, color: done ? '#9d8cbf' : (reached ? GOLD : '#6d6284') });
+          if (reward) {
+            var sw = itemSwatch(self, reward.item, rowH > 40 ? 30 : 24);
+            sw.setPosition(-w / 2 + 22, 0);
+            b.add(sw);
+          }
+          b.label.setOrigin(0, 0.5).setPosition(-w / 2 + 46, 0).setText(label);
+          self.ui.add(b);
+        })(start + n + 1);
+      }
+      var footY = UI.portrait ? VH - 68 : VH - 26;
+      if (ready) this.ui.add(button(this, UI.portrait ? VW / 2 : VW / 2, footY, 130, 28, 'Claim all', function () {
+        for (var t = 1; t <= EchoShop.TIERS; t++) EchoShop.claim(t);
+        Snd.play('fanfare', 0.3);
+        self.paint();
+      }, { size: 13, color: GOLD }));
+      if (pages > 1) {
+        var spread = UI.portrait ? 108 : 200;
+        var pageY = (UI.portrait && ready) ? VH - 104 : footY;
+        this.ui.add(button(this, VW / 2 - spread, pageY, 64, 28, 'Prev', function () { self.page = (self.page + pages - 1) % pages; self.paint(); }, { size: 12 }));
+        this.ui.add(txt(this, VW / 2 - (UI.portrait ? 0 : 140), pageY, (this.page + 1) + '/' + pages, 12, DIM));
+        this.ui.add(button(this, VW / 2 + spread, pageY, 64, 28, 'Next', function () { self.page = (self.page + 1) % pages; self.paint(); }, { size: 12 }));
+      }
     }
   });
 
@@ -2080,7 +2686,7 @@
       sync: function () {
         if (!window.Portal || !window.game) return;
         var onTitle = window.game.scene.isActive('Title') && !window._echoModal;
-        var playing = window.game.scene.isActive('Game') || window.game.scene.isActive('Select') || window.game.scene.isActive('Wardrobe') || !!window._echoModal;
+        var playing = window.game.scene.isActive('Game') || window.game.scene.isActive('Select') || window.game.scene.isActive('Wardrobe') || window.game.scene.isActive('Shop') || window.game.scene.isActive('Season') || !!window._echoModal;
         Portal.setBack(!onTitle && playing);
       },
       back: function () {
@@ -2100,6 +2706,8 @@
         }
         if (sc.isActive('Game')) { sc.get('Game').goTo('Select'); return; }
         if (sc.isActive('Select')) { fadeTo(sc.get('Select'), 'Title'); return; }
+        if (sc.isActive('Shop')) { var shop = sc.get('Shop'); if (shop.closeConfirm && shop.closeConfirm()) { EchoNav.sync(); return; } fadeTo(shop, 'Title'); return; }
+        if (sc.isActive('Season')) { fadeTo(sc.get('Season'), 'Title'); return; }
         if (sc.isActive('Wardrobe')) { fadeTo(sc.get('Wardrobe'), 'Title'); }
       }
     };
@@ -2110,7 +2718,7 @@
       input: { activePointers: 4 },
       fps: { target: 60, smoothStep: false },
       render: { antialias: false, pixelArt: true, powerPreference: 'high-performance', roundPixels: true },
-      scene: [Boot, Title, Select, Wardrobe, Game, Hud]
+      scene: [Boot, Title, Select, Wardrobe, Shop, Season, Game, Hud]
     };
     window.game = new Phaser.Game(cfg);
     var lastP = UI.portrait;

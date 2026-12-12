@@ -14,7 +14,7 @@ Every fall, sacrifice, or spike leaves an Echo: a stone copy of you, frozen on t
 
 Sixteen chambers span four wings: the Sunken Nave, the Rune Forge, the Spire of Sighs, and the Moonwell. Two of them fight back. The Pale Saint walks the floor until you leave the ground. The Drowned Bell tolls across the nave, and you cross in the quiet between tolls.
 
-Play with a keyboard or with large pads in one hand. Portrait and landscape both work. Pause, a volume slider, and mute are on the screen. The first chamber walks you through move, jump, and sacrifice. Stars reward a clean route. Retry is one tap.
+Play with a keyboard or with large pads in one hand. Portrait and landscape both work. Pause, a volume slider, and mute are on the screen. The first chamber walks you through move, jump, and sacrifice. Stars reward a clean route. Embers, earned by climbing, buy cloaks and trails in the Style shop. A free season pass gives more of the same. Nothing is sold for money, and none of it changes the climb. Retry is one tap.
 
 Your mark can sit on the shared Deadspan Arcade ledger beside Deadspan and Deadspan: Outpost. The name on that ledger is two words from a list. Nothing is typed, and there is no chat.
 
