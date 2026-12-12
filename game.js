@@ -453,6 +453,13 @@
       var viewH = cam.height / ZOOM, sky = Math.max(0, Math.ceil(viewH - L.ph + 4));
       cam.setBounds(-32, -sky, L.pw + 64, L.ph + sky);
       this.bg = backdrop(this, this.theme, L);
+      if (this.dailyMode) {
+        var wash = { nave: 0xb090ff, forge: 0xff7840, spire: 0x80a0ff, well: 0x3ce0c8 }[this.theme] || 0xb090ff;
+        var wi;
+        for (wi = 3; wi < L.W - 2; wi += 9) {
+          this.add.image(wi * 16, 0, 'shaft').setOrigin(0.5, 0).setDepth(-1).setBlendMode(Phaser.BlendModes.ADD).setTint(wash).setAlpha(0.42).setScale(1.15, 1.85);
+        }
+      }
       this.buildTiles();
       this.buildEntities();
       this.buildFx();
@@ -938,7 +945,7 @@
       var payload = {
         daily: true, stars: parts.stars, parts: parts, used: w.echoesUsed, par: this.def.par,
         parFrames: this.def.parFrames, frames: w.totalFrames, score: score, practice: practice,
-        date: this.dailyDate, number: this.def.dailyNumber, unlocks: unlocks,
+        date: this.dailyDate, number: this.def.dailyNumber, unlocks: unlocks, hintUsed: !!this.hintUsed,
         runMs: Math.round(w.totalFrames * 1000 / 60)
       };
       var reveal = function () { if (self.hud) self.hud.showComplete(payload); };
@@ -1227,12 +1234,14 @@
       var top = UI.portrait ? 188 : 118;
       var c = this.add.container(VW / 2, top).setAlpha(0).setDepth(7);
       var barW = Math.min(VW - 48, 640);
-      var a = txt(this, 0, -28, def.daily ? (gs.practice ? 'PRACTICE  ·  NOT SCORED' : 'SCORED RUN') : ('CHAMBER ' + (gs.levelIndex + 1)), 16, def.daily && gs.practice ? '#ffb4a8' : DIM);
-      var b = txt(this, 0, 8, def.daily ? ('Daily #' + def.dailyNumber) : def.name, UI.portrait ? 48 : 58, GOLD, 'Jacquard');
+      var a = txt(this, 0, -28, def.daily
+        ? ('DAILY #' + def.dailyNumber + '  ·  ' + String(def.theme || 'nave').toUpperCase() + (gs.practice ? '  ·  PRACTICE' : '  ·  SCORED'))
+        : ('CHAMBER ' + (gs.levelIndex + 1)), 16, def.daily && gs.practice ? '#ffb4a8' : DIM);
+      var b = txt(this, 0, 8, def.name, UI.portrait ? 48 : 58, GOLD, 'Jacquard');
       var line = this.add.graphics(); line.fillStyle(0xd89a3a, 0.8).fillRect(-barW / 2 + 40, 42, barW - 80, 2); line.fillStyle(0xffd27a, 1).fillRect(-4, 39, 8, 8);
       var items = [a, b, line];
       var firstCoach = gs.levelIndex === 0 && !Save.data.seenCoach;
-      var sub = (!firstCoach && def.intro) ? def.intro : (def.boss ? def.boss.title : (def.setpiece ? def.setpiece.name : ''));
+      var sub = def.daily ? (def.flavour || '') : ((!firstCoach && def.intro) ? def.intro : (def.boss ? def.boss.title : (def.setpiece ? def.setpiece.name : '')));
       if (sub) {
         var st = txt(this, 0, 68, sub, 15, PALE);
         st.setWordWrapWidth(Math.min(560, VW - 80));
@@ -1408,7 +1417,11 @@
         c.add(txt(this, VW / 2, VH / 2 - 30, 'Stuck in this chamber?\nThe Oracle can show you the way.', 18, PALE));
         var ads = window.Portal && window.Portal.hasAds();
         c.add(button(this, VW / 2 - 110, VH / 2 + 84, 200, 42, ads ? '\u25b6 Reveal hint' : 'Reveal hint', function () {
-          self.reward(function () { self.hintRevealed = true; self.showHint(); });
+          self.reward(function () {
+            self.hintRevealed = true;
+            if (gs.dailyMode && !gs.practice) gs.hintUsed = true;
+            self.showHint();
+          });
         }));
         c.add(button(this, VW / 2 + 110, VH / 2 + 84, 200, 42, 'Not yet', function () { self.closeOverlay(); gs.paused = false; }));
       }
@@ -1468,7 +1481,8 @@
       var y = top + 26;
       c.add(txt(this, VW / 2, y, 'Daily #' + (r.number || ''), UI.portrait ? 40 : 36, GOLD, 'Jacquard'));
       c.add(txt(this, VW / 2, y + 28, gs.def.name, 15, DIM));
-      c.add(txt(this, VW / 2, y + 48, r.practice ? 'PRACTICE  ·  NOT SCORED' : 'SCORED RUN', 13, r.practice ? '#ffb4a8' : CYAN));
+      var runTag = r.practice ? 'PRACTICE  ·  NOT SCORED' : ('SCORED RUN' + (r.hintUsed ? '  ·  HINT USED' : ''));
+      c.add(txt(this, VW / 2, y + 48, runTag, 13, r.practice ? '#ffb4a8' : (r.hintUsed ? '#ffb4a8' : CYAN)));
       var sg = this.add.graphics(); c.add(sg);
       var labels = ['Clear', 'Swift', 'Untouched'];
       var flags = [1, r.parts ? r.parts.swift : 0, r.parts ? r.parts.untouched : 0];
@@ -1526,8 +1540,8 @@
       }, { size: 15, color: GOLD }));
       c.add(button(this, VW / 2 - (gift ? 92 : 0), by + 42, gift ? 140 : 170, 34, 'Main menu', function () { gs.goTo('Title'); }, { size: 15 }));
       if (gift) {
-        c.add(button(this, VW / 2 + 92, by + 42, 140, 34, 'View gift', function () {
-          openGift(self, r.unlocks, function () { self.showDailyResult(r); });
+        c.add(button(this, VW / 2 + 92, by + 42, 140, 34, 'Wardrobe', function () {
+          gs.goTo('Wardrobe');
         }, { size: 15 }));
       }
       c.setAlpha(0); this.tweens.add({ targets: c, alpha: 1, duration: 300 });

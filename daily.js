@@ -10,32 +10,32 @@
   var DAILY_KEY = 'echorun.daily.v1';
   var EPOCH = Date.UTC(2026, 0, 1);
   var THEMES = ['nave', 'forge', 'spire', 'well'];
-  var FAMILIES = ['seal', 'stair', 'bridge', 'twin', 'lift', 'hop'];
-  var BRIDGES = [[12, 4, 12, 44], [12, 4, 20, 36], [12, 5, 20, 36], [13, 4, 12, 44], [13, 4, 20, 36], [13, 5, 12, 44], [13, 5, 20, 36], [14, 4, 12, 44], [14, 4, 20, 36], [14, 5, 12, 44], [14, 5, 20, 36], [15, 4, 12, 44], [15, 4, 20, 36], [15, 5, 12, 44], [15, 5, 20, 36], [16, 4, 12, 44], [16, 4, 20, 36], [17, 4, 12, 44], [17, 4, 20, 36], [17, 5, 20, 36], [18, 4, 12, 44], [18, 4, 20, 36], [18, 5, 12, 44], [18, 5, 20, 36]];
+  var BRIDGE_PRESETS = [[4, 12, 44], [4, 20, 36], [4, 28, 28], [5, 20, 36], [5, 28, 28]];
+  var KIND_WORD = {
+    seal: 'a held seal', stair: 'a stair of stone', bridge: 'a wide gap', thorn: 'a bed of thorns',
+    hop: 'a leap, then a seal', lift: 'a plate that raises a bridge', twin: 'two seals in a row', arrow: 'a hail of arrows'
+  };
   var NAMES = {
-    seal: ['The Quiet Seal', 'Ash Latch', 'The Kneeling Door', 'Brand and Bar', 'The Held Gate', 'A Warden\'s Rest'],
-    stair: ['One Kneel', 'The Low Stair', 'Echo\'s Riser', 'The Knee Wall', 'Pale Ascent', 'A Single Step'],
-    bridge: ['Hung Breath', 'The Air Bridge', 'Still Span', 'Midair Vow', 'The Gap Remembers', 'A Leap of Self'],
-    twin: ['Twin Seals', 'The Second Kneel', 'Both Doors', 'A Pair of Plates', 'Double Brand', 'Two Latches'],
-    lift: ['The Hoist', 'Risen Span', 'Plate and Bridge', 'Held Aloft', 'The Crank Seal', 'Bridge of Bone'],
-    hop: ['The Split Nave', 'Thorn Gap', 'Across, Then Kneel', 'The Broken Floor', 'Leap and Latch', 'Nave and Seal']
+    medium: ['Ash Latch', 'The Quiet Pair', 'Two Brands', 'A Short Vigil', 'Pale Latch', 'The Second Step'],
+    hard: ['Three Brands', 'The Unkind Hall', 'Brand and Thorn', 'A Harsh Dawn', 'The Triple Seal', 'Iron Courtesy'],
+    gauntlet: ['The Thorn Gauntlet', 'Arrow and Brand', 'No Safe Step', 'The Gauntlet Hall', 'All at Once', 'The Red Mile'],
+    long: ['The Long Vigil', 'Four Kneels', 'The Day\'s Length', 'A Far Door', 'The Long Nave', 'Until the Arch'],
+    setpiece: ['The Sunday Rite', 'Crown of Echoes', 'The Dressed Hall', 'Sunday Stone', 'The Week\'s Knot', 'One Sunday']
   };
-  var HINTS = {
-    seal: 'The gate stays shut unless the plate is held. Sacrifice on the plate, then walk through.',
-    stair: 'That ledge is too high to jump. Sacrifice against the wall, then jump from your Echo.',
-    bridge: 'The gap is too wide. Jump and Sacrifice near the top of the jump. Your Echo hangs there as a step.',
-    twin: 'Each gate wants its own Echo. Sacrifice on the first plate, then on the second.',
-    lift: 'The bridge rises only while the plate is held. Sacrifice on the plate so your Echo keeps it up.',
-    hop: 'Jump the narrow gap, then Sacrifice on the plate so the gate stays open.'
+  var FLAVOUR = {
+    medium: 'A shorter hall. The stones are still particular.',
+    hard: 'The citadel is not feeling kind today.',
+    gauntlet: 'Everything the week has taught, and none of it labelled.',
+    long: 'A long way between kneels. Dawn will not wait.',
+    setpiece: 'Sunday. The hall dresses itself as one rite.'
   };
-  var TIPS = {
-    seal: 'Sacrifice on the seal.',
-    stair: 'Sacrifice at the wall,\nthen climb your Echo.',
-    bridge: 'Sacrifice in the air\nover the gap.',
-    twin: 'One Echo for each seal.',
-    lift: 'An Echo on the plate\nholds the bridge.',
-    hop: 'Leap the gap, then kneel\non the plate.'
-  };
+  var SUN = [
+    ['thorn', 'twin', 'stair'],
+    ['seal', 'thorn', 'stair', 'lift'],
+    ['twin', 'bridge', 'stair'],
+    ['hop', 'thorn', 'twin'],
+    ['stair', 'twin', 'thorn', 'lift']
+  ];
 
   function hashSeed(str) {
     var h = 2166136261;
@@ -123,215 +123,337 @@
     G.rect(x, 11, x, 14, letter);
   }
 
-  function specFor(kind, rng) {
-    if (kind === 'seal') {
-      var plate = 6 + irand(rng, 7);
-      var w = pick(rng, [34, 38, 42]);
-      return { plate: plate, gate: plate + 4 + irand(rng, 5), ex: w - 4, w: w };
-    }
-    if (kind === 'stair') {
-      var wall = 16 + irand(rng, 9);
-      var width = pick(rng, [34, 38]);
-      return { wall: wall, rise: 3 + irand(rng, 2), ex: Math.min(width - 3, wall + 6), w: width };
-    }
-    if (kind === 'bridge') {
-      var b = pick(rng, BRIDGES);
-      return { gap0: b[0], gw: b[1], sacInto: b[2], jumpBefore: b[3], ex: 36, w: 40 };
-    }
-    if (kind === 'twin') {
-      var a = 6 + irand(rng, 4);
-      var ga = a + 5 + irand(rng, 4);
-      var bb = ga + 4 + irand(rng, 4);
-      return { a: a, ga: ga, b: bb, gb: bb + 5 + irand(rng, 3), ex: 40, w: 44 };
-    }
-    if (kind === 'lift') {
-      var lp = 4 + irand(rng, 4);
-      return { plate: lp, gap0: lp + 4 + irand(rng, 4), gw: 5 + irand(rng, 2), ex: 36, w: 40 };
-    }
-    var gap0 = 8 + irand(rng, 5);
-    var hp = gap0 + 4 + irand(rng, 5);
-    return { gap0: gap0, plate: hp, gate: hp + 5 + irand(rng, 4), ex: 38, w: 42 };
+  function weekday(dateStr) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
+    if (!m) return 0;
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
   }
-
-  function assemble(date, kind, spec, rng) {
-    var G = grid(spec.w, 17);
-    G.rect(0, 15, spec.w - 1, 16, '#');
-    var tipX = 8;
-    if (kind === 'seal') {
-      G.set(3, 14, 'P');
-      G.set(spec.plate, 14, 'a');
-      gateColumn(G, spec.gate, 'A');
-      G.set(spec.ex, 14, 'E');
-      tipX = spec.plate;
-    } else if (kind === 'stair') {
-      var top = 15 - spec.rise;
-      G.rect(spec.wall, top, spec.w - 1, 16, '#');
-      G.set(3, 14, 'P');
-      G.set(spec.ex, top - 1, 'E');
-      tipX = spec.wall - 2;
-    } else if (kind === 'bridge') {
-      G.rect(spec.gap0, 15, spec.gap0 + spec.gw - 1, 16, '.');
-      G.set(3, 14, 'P');
-      G.set(spec.ex, 14, 'E');
-      tipX = spec.gap0 + 1;
-    } else if (kind === 'twin') {
-      G.set(3, 14, 'P');
-      G.set(spec.a, 14, 'a');
-      gateColumn(G, spec.ga, 'A');
-      G.set(spec.b, 14, 'b');
-      gateColumn(G, spec.gb, 'B');
-      G.set(spec.ex, 14, 'E');
-      tipX = spec.a;
-    } else if (kind === 'lift') {
-      G.rect(spec.gap0, 15, spec.gap0 + spec.gw - 1, 16, '.');
-      G.set(2, 14, 'P');
-      G.set(spec.plate, 14, 'a');
-      G.set(spec.ex, 14, 'E');
-      tipX = spec.plate;
-    } else {
-      G.rect(spec.gap0, 15, spec.gap0 + 1, 16, '.');
-      G.set(3, 14, 'P');
-      G.set(spec.plate, 14, 'a');
-      gateColumn(G, spec.gate, 'A');
-      G.set(spec.ex, 14, 'E');
-      tipX = spec.gap0;
+  function tierOf(dateStr) {
+    var wd = weekday(dateStr);
+    if (wd === 1 || wd === 2) return { id: 'medium', n: 2, min: 21, max: 32, pool: ['seal', 'stair', 'bridge', 'hop', 'lift', 'thorn'] };
+    if (wd === 3 || wd === 4) return { id: 'hard', n: 3, min: 26, max: 40, pool: ['seal', 'stair', 'bridge', 'hop', 'lift', 'thorn', 'twin'] };
+    if (wd === 5) return { id: 'gauntlet', n: 4, min: 32, max: 48, pool: ['seal', 'bridge', 'thorn', 'hop', 'stair', 'lift'] };
+    if (wd === 6) return { id: 'long', n: 4, min: 32, max: 50, pool: ['seal', 'stair', 'bridge', 'lift', 'hop', 'thorn', 'twin'] };
+    return { id: 'setpiece', n: 4, min: 32, max: 48, pool: [] };
+  }
+  function echoesOf(chain) {
+    var n = 0, i;
+    for (i = 0; i < chain.length; i++) n += chain[i] === 'twin' ? 2 : chain[i] === 'arrow' ? 0 : 1;
+    return n;
+  }
+  function pickChain(rng, tier) {
+    var need = tier.id === 'medium' ? 2 : 3;
+    var t, k, chain, twins, guard;
+    if (tier.id === 'setpiece') return pick(rng, SUN).slice();
+    for (t = 0; t < 24; t++) {
+      chain = [];
+      twins = 0;
+      guard = 0;
+      while (chain.length < tier.n && guard < 40) {
+        guard++;
+        k = pick(rng, tier.pool);
+        if (k === 'twin' && twins) continue;
+        if (k === 'twin') twins++;
+        chain.push(k);
+      }
+      if ((tier.id === 'gauntlet' || tier.id === 'setpiece') && chain.indexOf('thorn') < 0 && chain.indexOf('bridge') < 0) chain[chain.length - 1] = 'thorn';
+      if (echoesOf(chain) >= need && chain.length >= 2 && chain.length <= 4) return chain;
     }
-    dress(G, rng);
-    var theme = irand(rng, THEMES.length);
-    var guide = { kind: kind };
-    var k;
-    for (k in spec) guide[k] = spec[k];
+    return tier.n >= 4 ? ['seal', 'bridge', 'stair', 'lift'] : (tier.n === 3 ? ['seal', 'bridge', 'stair'] : ['seal', 'bridge']);
+  }
+  function planSteps(chain, rng, x0) {
+    var steps = [], x = x0, li = 0, mi = 1, preset, wall;
+    chain.forEach(function (kind) {
+      var step = { kind: kind, echoes: kind === 'twin' ? 2 : kind === 'arrow' ? 0 : 1 };
+      if (kind === 'seal') {
+        step.plate = x + 2;
+        step.gate = x + 8;
+        step.letter = li++;
+        step.end = step.gate + 4;
+      } else if (kind === 'bridge' || kind === 'thorn') {
+        preset = pick(rng, BRIDGE_PRESETS);
+        step.gap0 = x + 4;
+        step.gw = preset[0];
+        step.sacInto = preset[1];
+        step.jumpBefore = preset[2];
+        step.end = step.gap0 + step.gw + 4;
+      } else if (kind === 'stair') {
+        wall = x + 4;
+        step.wall = wall;
+        step.top = 12;
+        step.end = wall + 8;
+      } else if (kind === 'hop') {
+        step.gap0 = x + 2;
+        step.plate = x + 8;
+        step.gate = x + 14;
+        step.letter = li++;
+        step.end = step.gate + 4;
+      } else if (kind === 'lift') {
+        step.plate = x + 2;
+        step.gap0 = x + 9;
+        step.gw = 6;
+        step.letter = li++;
+        step.mover = String(mi++);
+        step.end = step.gap0 + step.gw + 3;
+      } else if (kind === 'twin') {
+        step.a = x + 2;
+        step.ga = x + 8;
+        step.b = x + 14;
+        step.gb = x + 20;
+        step.letter = li;
+        li += 2;
+        step.end = step.gb + 4;
+      } else {
+        step.hall0 = x + 2;
+        step.hall1 = x + 12;
+        step.end = step.hall1 + 4;
+      }
+      steps.push(step);
+      x = step.end;
+    });
+    return { steps: steps, x: x, letters: li };
+  }
+  function drawChain(steps, w, exitX) {
+    var G = grid(w, 17);
+    var movers = {};
+    var launchers = [];
+    var letters = 'abcdef';
+    G.rect(0, 15, w - 1, 16, '#');
+    G.set(3, 14, 'P');
+    steps.forEach(function (s) {
+      var L;
+      if (s.kind === 'seal' || s.kind === 'hop' || s.kind === 'lift') {
+        L = letters[s.letter];
+        G.set(s.plate, 14, L);
+        if (s.kind !== 'lift') gateColumn(G, s.gate, L.toUpperCase());
+      }
+      if (s.kind === 'hop') G.rect(s.gap0, 15, s.gap0 + 1, 16, '.');
+      if (s.kind === 'bridge' || s.kind === 'thorn' || s.kind === 'lift') {
+        G.rect(s.gap0, 15, s.gap0 + s.gw - 1, 16, '.');
+        if (s.kind === 'thorn') {
+          var i;
+          for (i = 0; i < s.gw; i++) G.set(s.gap0 + i, 16, '^');
+        }
+      }
+      if (s.kind === 'lift') {
+        movers[s.mover] = { at: [s.gap0, 17], dx: 0, dy: -2, speed: 1, plate: letters[s.letter], w: s.gw };
+      }
+      if (s.kind === 'stair') G.rect(s.wall, s.top, s.wall + 3, 14, '#');
+      if (s.kind === 'twin') {
+        var A = letters[s.letter], B = letters[s.letter + 1];
+        G.set(s.a, 14, A);
+        gateColumn(G, s.ga, A.toUpperCase());
+        G.set(s.b, 14, B);
+        gateColumn(G, s.gb, B.toUpperCase());
+      }
+      if (s.kind === 'arrow') {
+        G.rect(s.hall0, 2, s.hall1, 11, '#');
+        G.set(s.hall1, 13, '<');
+        launchers.push({ period: 150, offset: 10, speed: 2.8 });
+      }
+    });
+    G.set(exitX, 14, 'E');
+    var tx;
+    for (tx = 4; tx < w - 4; tx += 7) if (G.get(tx, 10) === '.' && G.get(tx, 14) === '.') G.set(tx, 10, 'T');
+    return { map: G.rows(), movers: movers, launchers: launchers };
+  }
+  function assemble(date, pad, salt, chainOverride) {
+    var rng = mulberry32(hashSeed('echorun-daily-v2|' + date + '|' + (salt || 0)));
+    var tier = tierOf(date);
+    var chain = chainOverride ? chainOverride.slice() : pickChain(rng, tier);
+    var lead = 10 + pad * 4 + (dayNumber(date) % 6);
+    var planned = planSteps(chain, rng, lead);
+    var gap = 3 + pad;
+    var x = lead, steps = [], i;
+    for (i = 0; i < chain.length; i++) {
+      var one = planSteps([chain[i]], rng, x);
+      steps.push(one.steps[0]);
+      x = one.steps[0].end + gap;
+    }
+    // planSteps consumes rng per segment when called one at a time, and the first planned call also consumed rng.
+    // Rebuild from a fresh rng so pad does not change the chain, only the spacing.
+    rng = mulberry32(hashSeed('echorun-daily-v2|' + date + '|' + (salt || 0)));
+    if (!chainOverride) pickChain(rng, tier);
+    x = lead;
+    steps = [];
+    for (i = 0; i < chain.length; i++) {
+      one = planSteps([chain[i]], rng, x);
+      steps.push(one.steps[0]);
+      x = one.steps[0].end + gap;
+    }
+    var exitX = x + 2;
+    var w = exitX + 4;
+    var drawn = drawChain(steps, w, exitX);
+    var theme = dayNumber(date) % THEMES.length;
+    var hint = 'Left to right: ' + chain.map(function (k) { return KIND_WORD[k] || k; }).join(', then ') + '. Leave each Echo in that order.';
+    var name = pick(rng, NAMES[tier.id]);
     return {
-      name: pick(rng, NAMES[kind]),
+      name: name,
       wing: theme,
       theme: THEMES[theme],
-      par: 1,
-      parFrames: 1200,
-      maxEchoes: 3,
+      par: echoesOf(chain),
+      parFrames: 1800,
+      maxEchoes: Math.max(3, echoesOf(chain)),
       daily: true,
       dailyNumber: dayNumber(date),
       date: date,
-      family: kind,
-      guide: guide,
-      intro: 'The citadel sets one rite each dawn. Everyone faces this chamber today.',
-      hint: HINTS[kind],
-      tips: [{ x: tipX, y: 10, text: TIPS[kind] }],
-      movers: kind === 'lift' ? { 1: { at: [spec.gap0, 17], dx: 0, dy: -2, speed: 1, plate: 'a', w: spec.gw } } : undefined,
-      map: G.rows()
+      family: chain.join('+'),
+      chain: chain.slice(),
+      tier: tier.id,
+      flavour: FLAVOUR[tier.id],
+      guide: { steps: steps },
+      intro: FLAVOUR[tier.id],
+      hint: hint,
+      tips: [],
+      movers: drawn.movers,
+      launchers: drawn.launchers.length ? drawn.launchers : undefined,
+      map: drawn.map,
+      _tierMin: tier.min,
+      _tierMax: tier.max
     };
   }
-
+  function activeIndex(steps, used) {
+    var c = 0, i;
+    for (i = 0; i < steps.length; i++) {
+      if (!steps[i].echoes) continue;
+      if (used < c + steps[i].echoes) return i;
+      c += steps[i].echoes;
+    }
+    return -1;
+  }
+  function echoInto(steps, index, used) {
+    var c = 0, i;
+    for (i = 0; i < index; i++) c += steps[i].echoes || 0;
+    return used - c;
+  }
+  function hallHot(w, step) {
+    var left = step.hall0 * 16, right = step.hall1 * 16, i, a;
+    for (i = 0; i < w.arrows.length; i++) {
+      a = w.arrows[i];
+      if (a.x < right + 24 && a.x + a.w > left - 36) return true;
+    }
+    return false;
+  }
   function policyFor(def) {
-    var g = def.guide || {};
-    var kind = g.kind || def.family;
-    if (kind === 'seal' || kind === 'lift') {
-      var platePx = g.plate * 16 + 8;
-      return function (w) {
-        var p = w.p, cx = p.x + 6;
-        if (w.echoesUsed < 1) {
-          if (Math.abs(cx - platePx) <= 7 && p.grounded) return { sac: true };
-          if (cx < platePx) return { right: true };
-          return { left: true };
-        }
-        return { right: true };
-      };
+    var steps = (def.guide && def.guide.steps) || [];
+    var jumps = steps.map(function () { return holdJump(); });
+    function zone(jump, p, on) {
+      if (!on) { jump(p, false); return null; }
+      return { right: true, jump: jump(p, true) };
     }
-    if (kind === 'stair') {
-      var wallPx = g.wall * 16;
-      var jump = holdJump();
-      return function (w) {
-        var p = w.p;
-        if (w.echoesUsed < 1) {
-          if (p.x + 12 >= wallPx - 1 && p.grounded) return { sac: true };
-          return { right: true };
-        }
-        return { right: true, jump: jump(p, p.x > wallPx - 70) };
-      };
-    }
-    if (kind === 'bridge') {
-      var gapLeft = g.gap0 * 16;
-      var sacX = gapLeft + g.sacInto;
-      var jumpX = gapLeft - g.jumpBefore;
-      var jumpB = holdJump();
-      return function (w) {
-        var p = w.p;
-        if (w.echoesUsed < 1) {
-          if (!p.grounded && p.x >= sacX && p.y < 200) return { right: true, sac: true };
-          return { right: true, jump: jumpB(p, p.x >= jumpX) };
-        }
-        return { right: true, jump: jumpB(p, p.x >= gapLeft - 20) };
-      };
-    }
-    if (kind === 'twin') {
-      var targets = [g.a * 16 + 8, g.b * 16 + 8];
-      return function (w) {
-        var p = w.p, cx = p.x + 6;
-        if (w.echoesUsed >= 2) return { right: true };
-        var platePx = targets[w.echoesUsed];
-        if (Math.abs(cx - platePx) <= 7 && p.grounded) return { sac: true };
-        if (cx < platePx) return { right: true };
-        return { left: true };
-      };
-    }
-    var gapLeftH = g.gap0 * 16;
-    var plateH = g.plate * 16 + 8;
-    var jumpH = holdJump();
     return function (w) {
-      var p = w.p, cx = p.x + 6;
-      if (p.x < gapLeftH + 36) return { right: true, jump: jumpH(p, p.x >= gapLeftH - 40) };
-      if (w.echoesUsed < 1) {
-        if (Math.abs(cx - plateH) <= 7 && p.grounded) return { sac: true };
-        if (cx < plateH) return { right: true };
+      var p = w.p, used = w.echoesUsed, cx = p.x + 6;
+      var ai = activeIndex(steps, used);
+      var into = ai < 0 ? 99 : echoInto(steps, ai, used);
+      var i, s, left, right, on, cmd;
+      for (i = 0; i < steps.length; i++) {
+        s = steps[i];
+        if (s.kind === 'arrow' && p.x + 14 < s.hall0 * 16 && hallHot(w, s)) return {};
+      }
+      if (ai >= 0) {
+        s = steps[ai];
+        if ((s.kind === 'seal' || s.kind === 'lift') && into === 0 && Math.abs(cx - (s.plate * 16 + 8)) <= 7 && p.grounded) return { sac: true };
+        if (s.kind === 'hop' && into === 0 && p.x > (s.gap0 + 2) * 16 && Math.abs(cx - (s.plate * 16 + 8)) <= 7 && p.grounded) return { sac: true };
+        if (s.kind === 'stair' && into === 0 && p.grounded && p.x + 12 >= s.wall * 16 - 1 && p.x < s.wall * 16 + 16) return { sac: true };
+        if (s.kind === 'twin') {
+          var plate = (into === 0 ? s.a : s.b) * 16 + 8;
+          if (Math.abs(cx - plate) <= 7 && p.grounded) return { sac: true };
+          if (cx < plate - 8) { /* run, after jumps */ }
+          else if (cx > plate + 10) return { left: true };
+        }
+        if ((s.kind === 'bridge' || s.kind === 'thorn') && into === 0) {
+          left = s.gap0 * 16;
+          right = left + s.gw * 16;
+          if (!p.grounded && p.x >= left + s.sacInto && p.y < 200 && p.x < right + 12) return { right: true, sac: true };
+        }
+      }
+      for (i = 0; i < steps.length; i++) {
+        s = steps[i];
+        var done = ai < 0 || i < ai || (i === ai && into >= s.echoes);
+        var doing = i === ai;
+        if (s.kind === 'bridge' || s.kind === 'thorn') {
+          left = s.gap0 * 16;
+          right = left + s.gw * 16;
+          if (doing && into === 0) on = p.x >= left - s.jumpBefore && p.x < right + 8;
+          else if (done) on = p.x >= left - 28 && p.x < right + 48;
+          else on = false;
+          cmd = zone(jumps[i], p, on);
+          if (cmd && on) return cmd;
+        } else if (s.kind === 'stair') {
+          on = (done || (doing && into >= 1)) && p.x > s.wall * 16 - 64 && p.x < (s.wall + 5) * 16;
+          cmd = zone(jumps[i], p, on);
+          if (cmd && on) return cmd;
+        } else if (s.kind === 'hop') {
+          left = s.gap0 * 16;
+          on = p.x > left - 48 && p.x < left + 40;
+          cmd = zone(jumps[i], p, on);
+          if (cmd && on) return cmd;
+        }
+      }
+      if (ai >= 0 && steps[ai].kind === 'twin') {
+        var target = (into === 0 ? steps[ai].a : steps[ai].b) * 16 + 8;
+        if (cx < target) return { right: true };
+        return { left: true };
+      }
+      if (ai >= 0 && (steps[ai].kind === 'seal' || steps[ai].kind === 'lift' || steps[ai].kind === 'hop') && into === 0) {
+        var pp = steps[ai].plate * 16 + 8;
+        if (cx < pp) return { right: true };
         return { left: true };
       }
       return { right: true };
     };
   }
-
   function verify(def, limit) {
     if (!SIM) return { won: false, hits: 1, frames: 0, used: 0 };
-    var w = new SIM.World(def);
+    var world = new SIM.World(def);
     var policy = policyFor(def);
     var hits = 0;
-    var cap = limit || 2800;
+    var cap = limit || 5200;
     var i;
-    for (i = 0; i < cap && !w.won; i++) {
-      if (w.dead || w.ended) {
-        if (w.dead) hits++;
-        w.commitEcho(w.endCause());
-        w.newAttempt();
+    for (i = 0; i < cap && !world.won; i++) {
+      if (world.dead || world.ended) {
+        if (world.dead) hits++;
+        world.commitEcho(world.endCause());
+        world.newAttempt();
       }
-      var inp = policy(w) || {};
-      w.step({ left: !!inp.left, right: !!inp.right, jump: !!inp.jump, sac: !!inp.sac });
+      var inp = policy(world) || {};
+      world.step({ left: !!inp.left, right: !!inp.right, jump: !!inp.jump, sac: !!inp.sac });
     }
-    return { won: !!w.won, hits: hits, frames: w.totalFrames, used: w.echoesUsed };
+    return { won: !!world.won, hits: hits, frames: world.totalFrames, used: world.echoesUsed };
   }
-
+  function finish(built, proof) {
+    built.par = proof.used;
+    built.parFrames = proof.frames + proof.used * 50 + 90;
+    built.solveFrames = proof.frames;
+    return built;
+  }
   function chamberForDate(date) {
     date = String(date || '');
-    var rng = mulberry32(hashSeed('echorun-daily-v1|' + date));
-    var families = FAMILIES.slice();
-    var i, j, tmp, n, kind, spec, built, proof;
-    for (i = families.length - 1; i > 0; i--) {
-      j = irand(rng, i + 1);
-      tmp = families[i]; families[i] = families[j]; families[j] = tmp;
-    }
-    for (n = 0; n < 12; n++) {
-      kind = families[n % families.length];
-      spec = specFor(kind, rng);
-      built = assemble(date, kind, spec, rng);
-      proof = verify(built);
-      if (proof.won && proof.hits === 0) {
-        built.par = proof.used;
-        built.parFrames = Math.max(900, Math.round(proof.frames * 2.5));
-        return built;
+    var tier = tierOf(date);
+    var best = null, bestRank = 1e9, pad, salt, built, proof, secs, mid, rank;
+    mid = (tier.min + tier.max) / 2;
+    for (salt = 0; salt < 8; salt++) {
+      var grew = false;
+      for (pad = 0; pad < 10; pad++) {
+        built = assemble(date, pad, salt);
+        proof = verify(built, 5600);
+        if (!proof.won || proof.hits || proof.used < 2 || (built.chain || []).length < 2) continue;
+        secs = proof.frames / 60;
+        finish(built, proof);
+        if (secs >= tier.min && secs <= tier.max) return built;
+        rank = (secs >= 20 ? 0 : 50) + Math.abs(secs - mid);
+        if (secs >= 12 && rank < bestRank) { best = built; bestRank = rank; grew = true; }
+        if (secs > tier.max && grew) break;
       }
     }
-    built = assemble(date, 'seal', { plate: 8, gate: 14, ex: 34, w: 38 }, rng);
-    proof = verify(built);
-    built.par = proof.used || 1;
-    built.parFrames = Math.max(900, proof.won ? Math.round(proof.frames * 2.5) : 1500);
-    return built;
+    if (best) return best;
+    var fallback = tier.n <= 2 ? ['stair', 'seal'] : ['stair', 'seal', 'bridge', 'lift'];
+    for (pad = 1; pad < 9; pad++) {
+      built = assemble(date, pad, 90, fallback);
+      proof = verify(built, 5600);
+      if (proof.won && !proof.hits && proof.used >= 2 && proof.frames >= 12 * 60) return finish(built, proof);
+    }
+    return assemble(date, 4, 90, fallback);
   }
 
   function structure(def) {
@@ -347,7 +469,7 @@
     return { stars: 1 + swift + untouched, clear: 1, swift: swift, untouched: untouched };
   }
   function scoreRun(stars, frames) {
-    var timeBonus = Math.max(0, 6000 - (frames | 0) * 4);
+    var timeBonus = Math.max(0, 14000 - (frames | 0) * 4);
     return (stars | 0) * 10000 + timeBonus;
   }
 

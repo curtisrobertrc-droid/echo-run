@@ -23,8 +23,11 @@ check('same date, identical chamber', D.structure(once) === D.structure(twice), 
 const next = D.chamberForDate(D.shiftDate('2026-12-12', 1));
 check('next date differs', D.structure(once) !== D.structure(next), next.family + ' ' + next.name);
 
-const start = today;
+const start = '2026-12-12';
 let prev = null;
+const secs = [];
+const week = [];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 for (let i = 0; i < 60; i++) {
   const date = D.shiftDate(start, i);
   const chamber = D.chamberForDate(date);
@@ -33,15 +36,31 @@ for (let i = 0; i < 60; i++) {
   const stars = D.starsForRun(proof.frames, proof.hits, chamber.parFrames);
   const stable = D.structure(chamber) === D.structure(again);
   const different = !prev || D.structure(chamber) !== prev;
-  if (!stable || !proof.won || proof.hits !== 0 || stars.stars !== 3 || !different) {
-    check('day ' + date, false, JSON.stringify({ stable, won: proof.won, hits: proof.hits, stars: stars.stars, different, family: chamber.family }));
+  const chain = chamber.chain || [];
+  const sec = proof.frames / 60;
+  secs.push(sec);
+  if (!stable || !proof.won || proof.hits !== 0 || stars.stars !== 3 || !different || chain.length < 2 || chain.length > 4 || proof.used < 2 || sec < 12) {
+    check('day ' + date, false, JSON.stringify({ stable, won: proof.won, hits: proof.hits, stars: stars.stars, different, chain, sec: Number(sec.toFixed(1)), used: proof.used }));
   }
   prev = D.structure(chamber);
-  if (i < 3 || i === 59) {
-    console.log(' ', date, 'Daily #' + chamber.dailyNumber, chamber.family, chamber.name, 'solved in', proof.frames, 'par', chamber.parFrames);
+  if (i < 7) {
+    const parts = date.split('-').map(Number);
+    const dow = DOW[new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay()];
+    week.push({ dow, date, tier: chamber.tier, chain: chain.join('+'), echoes: proof.used, sec, name: chamber.name });
   }
 }
+const sorted = secs.slice().sort((a, b) => a - b);
+const median = sorted[29];
+check('no day under 12 seconds', sorted[0] >= 12, 'min ' + sorted[0].toFixed(1) + 's');
+check('median solve time over 20 seconds', median > 20, 'median ' + median.toFixed(1) + 's');
 check('next 60 days solved, stable, and distinct from the day before', failed === 0);
+console.log('min ' + sorted[0].toFixed(1) + 's   median ' + median.toFixed(1) + 's   max ' + sorted[59].toFixed(1) + 's');
+console.log('');
+console.log('day        dow  tier       chain                      echoes  solve');
+week.forEach((row) => {
+  const chain = row.chain.padEnd(26, ' ');
+  console.log(row.date + '  ' + row.dow + '  ' + String(row.tier).padEnd(9, ' ') + '  ' + chain + '  ' + String(row.echoes).padStart(2, ' ') + '      ' + row.sec.toFixed(1) + 's   ' + row.name);
+});
 
 function memory() {
   const m = {};
