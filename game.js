@@ -147,11 +147,39 @@
     return g;
   }
   function txt(scene, x, y, s, size, color, font, align) {
-    var t = scene.add.text(x, y, s, { fontFamily: font || 'DotGothic', fontSize: (size || 18) + 'px', color: color || PALE, align: align || 'center', lineSpacing: 4 });
-    t.setOrigin(0.5); t.setShadow(2, 2, '#05030a', 0, true, true);
+    var family = font || 'DotGothic';
+    var px = Math.round(size || 18);
+    if (family === 'DotGothic' && px < 16) px = 16;
+    var t = scene.add.text(Math.round(x), Math.round(y), s, {
+      fontFamily: family,
+      fontSize: px + 'px',
+      color: color || PALE,
+      align: align || 'center',
+      lineSpacing: 4,
+      padding: { x: 4, y: 4 },
+      resolution: 2
+    });
+    t.setOrigin(0.5);
+    if (t.texture && t.texture.setFilter) t.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    if (family === 'Jacquard') t.setShadow(2, 2, '#05030a', 0, true, true);
+    return t;
+  }
+  function label(scene, x, y, s, color) {
+    var t = scene.add.text(Math.round(x), Math.round(y), s, {
+      fontFamily: 'sans-serif',
+      fontStyle: 'bold',
+      fontSize: '18px',
+      color: color || '#e9dcff',
+      align: 'center',
+      padding: { x: 2, y: 2 },
+      resolution: 2
+    });
+    t.setOrigin(0.5);
+    if (t.texture && t.texture.setFilter) t.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
     return t;
   }
   function button(scene, x, y, w, h, label, cb, opts) {
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
     opts = opts || {};
     var c = scene.add.container(x, y);
     var g = scene.add.graphics();
@@ -627,6 +655,7 @@
       this.buildFx();
       // player
       this.pl = this.add.sprite(0, 0, 'hero', 0).setOrigin(0.5, 60 / 64).setDepth(25);
+      this.plRim = this.add.sprite(0, 0, 'hero', 0).setOrigin(0.5, 60 / 64).setDepth(24.4).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
       this.plGlow = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint((this.wear && this.wear.tint) || 0xffb070).setAlpha(0.18).setScale(1.3).setDepth(24);
       this.crestG = (this.wear && this.wear.crest) ? this.add.graphics().setDepth(26) : null;
       this.sq = { x: 1, y: 1 };
@@ -1192,11 +1221,22 @@
       if (this.mode === 'dying' && this.modeT > 20) this.pl.setAlpha(Math.max(0, 1 - (this.modeT - 20) / 25));
       if (this.mode === 'kneel') { this.pl.setTint(Phaser.Display.Color.GetColor(255 - this.modeT * 4, 255, 255)); this.pl.setAlpha(Math.max(0.2, 1 - this.modeT / 40)); }
       else if (this.mode === 'play') { if (this.wear && this.wear.tint) this.pl.setTint(this.wear.tint); else this.pl.clearTint(); }
+      if (this.plRim) {
+        var rimOn = this.mode === 'play' && this.wear && (this.wear.tint || this.wear.cape);
+        this.plRim.setVisible(!!rimOn);
+        if (rimOn) {
+          this.plRim.setFrame(fr).setFlipX(p.flip).setPosition(this.pl.x, this.pl.y)
+            .setScale(this.sq.x * 1.14, this.sq.y * breathe * 1.18)
+            .setTint(this.wear.cape || this.wear.tint).setAlpha(0.72);
+        }
+      }
       if (this.crestG) {
         this.crestG.setVisible(this.mode === 'play' || this.mode === 'intro');
-        drawCrest(this.crestG, this.pl.x + (p.flip ? 8 : -8), this.pl.y - 40, 11, this.wear && this.wear.crestStyle);
+        drawCrest(this.crestG, this.pl.x + (p.flip ? 8 : -8), this.pl.y - 40, 14, this.wear && this.wear.crestStyle);
       }
-      this.plGlow.setPosition(this.pl.x, this.pl.y - 16).setAlpha(this.mode === 'play' ? 0.16 : 0);
+      var glowTint = (this.wear && (this.wear.tint || this.wear.cape)) || 0xffb070;
+      var glowOn = this.mode === 'play' && this.wear && (this.wear.tint || this.wear.cape);
+      this.plGlow.setPosition(this.pl.x, this.pl.y - 16).setTint(glowTint).setAlpha(this.mode === 'play' ? (glowOn ? 0.55 : 0.16) : 0).setScale(glowOn ? 2.1 : 1.3);
       // camera look-ahead
       var want = p.flip ? -26 : 26; if (Math.abs(p.vx) < 0.3) want *= 0.5;
       this.look += (want - this.look) * 0.04;
@@ -1366,7 +1406,8 @@
       this.lblName = this.add.text(20, 28, nameLine, { fontFamily: 'Jacquard', fontSize: (UI.portrait ? 28 : 34) + 'px', color: GOLD }).setShadow(2, 3, '#2a0a10', 0, true, true);
       this.slots = this.add.graphics();
       this.lblUsed = this.add.text(22, 98, '', { fontFamily: 'DotGothic', fontSize: '14px', color: PALE }).setShadow(2, 2, '#000', 0, true, true);
-      this.lblEmbers = this.add.text(22, 116, '', { fontFamily: 'DotGothic', fontSize: '14px', color: GOLD }).setShadow(2, 2, '#000', 0, true, true);
+      this.emberPlate = this.add.graphics().setDepth(5);
+      this.lblEmbers = txt(this, 28, 122, '', 16, GOLD).setOrigin(0, 0.5).setDepth(6);
       // buttons
       var br = UI.portrait ? 22 : 24, by = 40;
       this.btnPause = iconButton(this, VW - br - 8, by, br, 'pause', function () { self.togglePause(true); });
@@ -1482,7 +1523,16 @@
       this.lblUsed.setText(this.gs.dailyMode
         ? ('Echoes ' + w.echoesUsed + '   \u00b7   Swift under ' + fmtTime(this.gs.def.parFrames || 0))
         : ('Echoes used ' + w.echoesUsed + '   \u00b7   Par ' + this.gs.def.par));
-      if (this.lblEmbers && window.EchoShop) this.lblEmbers.setText('Embers  ' + EchoShop.fmt(EchoShop.balance()));
+      if (this.lblEmbers && window.EchoShop) {
+        var emberLine = 'Embers  ' + EchoShop.fmt(EchoShop.balance());
+        this.lblEmbers.setText(emberLine);
+        if (this.emberPlate) {
+          var pw = Math.ceil(this.lblEmbers.width + 8), ph = 26;
+          this.emberPlate.clear();
+          this.emberPlate.fillStyle(0x05030a, 0.72).fillRoundedRect(16, 110, pw, ph, 6);
+          this.emberPlate.lineStyle(1, 0xd89a3a, 0.85).strokeRoundedRect(16, 110, pw, ph, 6);
+        }
+      }
     },
     toast: function (s) {
       var t = this.toastT; t.setText(s); this.tweens.killTweensOf(t); t.setAlpha(0).setY(104);
@@ -2376,6 +2426,95 @@
     }
   });
 
+  function previewLook(item) {
+    var look = wearNow();
+    if (!item) return look;
+    if (item.cat === 'knight' || item.kind === 'knight') {
+      look.tint = item.tint || null;
+      look.cape = item.cape || look.cape;
+    } else if (item.cat === 'trail' || item.kind === 'trail') {
+      look.trailTint = item.trail || null;
+      look.trailStyle = item.style || null;
+    } else if (item.cat === 'crest' || item.kind === 'crest') {
+      look.crest = true;
+      look.crestStyle = item.style || 'thorn';
+      look.crestId = item.id;
+    } else if (item.cat === 'frame') {
+      look.frame = item.id;
+      look.frameStyle = item.style || 'arch';
+    }
+    return look;
+  }
+  function poseMini(mini) {
+    var i, scale = mini.scale, x = mini.x, y = mini.y;
+    for (i = 0; i < 16; i++) stepCape(mini.cape, x - 4, y - Math.round(12 * scale), -0.85, Math.max(4, scale * 2.6));
+    drawCape(mini.cape, mini.look.cape || 0x8a1830, Math.max(3, scale * 2.2));
+    mini.crest.clear();
+    if (mini.look.crest) drawCrest(mini.crest, x, y - Math.round(22 * scale), Math.max(10, scale * 7), mini.look.crestStyle);
+    mini.frame.clear();
+    if (mini.look.frameStyle) drawFrame(mini.frame, x, y - Math.round(34 * scale), Math.round(52 * scale), Math.round(22 * scale), mini.look.frameStyle);
+  }
+  function miniFigure(scene, host, look, x, y, scale) {
+    var glowTint = look.tint || look.trailTint || look.cape || 0xffd27a;
+    var glow = scene.add.image(x, y - Math.round(8 * scale), 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(glowTint).setAlpha(0.62).setScale(scale * 0.95);
+    var echo = scene.add.sprite(x - Math.round(14 * scale), y, 'hero', 1).setOrigin(0.5, 60 / 64).setScale(scale * 0.86).setAlpha(look.trailTint ? 0.7 : 0.22).setTint(look.trailTint || 0x7fdcff);
+    var knight = scene.add.sprite(x, y, 'hero', 0).setOrigin(0.5, 60 / 64).setScale(scale).play('h_idle');
+    if (look.tint) knight.setTint(look.tint);
+    var cape = makeCape(scene, 1);
+    var crest = scene.add.graphics();
+    var frame = scene.add.graphics();
+    host.add([glow, echo, frame, cape.g, knight, crest]);
+    var mini = { glow: glow, echo: echo, knight: knight, cape: cape, crest: crest, frame: frame, look: look, x: x, y: y, scale: scale };
+    poseMini(mini);
+    return mini;
+  }
+  function paintLock(g, x, y, s) {
+    g.lineStyle(2, 0xb7a8d4, 1);
+    g.strokeCircle(x, y - s * 0.35, s * 0.28);
+    g.fillStyle(0xb7a8d4, 1);
+    g.fillRoundedRect(x - s * 0.38, y - s * 0.12, s * 0.76, s * 0.55, 2);
+  }
+  function paintCheck(g, x, y, s) {
+    g.lineStyle(3, 0xffd27a, 1);
+    g.beginPath();
+    g.moveTo(x - s * 0.42, y);
+    g.lineTo(x - s * 0.08, y + s * 0.34);
+    g.lineTo(x + s * 0.46, y - s * 0.36);
+    g.strokePath();
+  }
+  function priceBlock(scene, host, q, x, y) {
+    if (q.owned) {
+      var owned = EchoShop.loadShop().eq[q.item.cat] === q.item.id;
+      host.add(label(scene, x, y, owned ? 'Worn' : 'Owned', '#ffd27a'));
+      return;
+    }
+    if (q.blocked) {
+      host.add(label(scene, x, y, 'Featured dawn', '#ffd27a'));
+      return;
+    }
+    var price = label(scene, 0, y, EchoShop.fmt(q.price), q.short ? '#ffb4a8' : '#ffd27a');
+    host.add(price);
+    var ig = scene.add.graphics();
+    var ix = -Math.round((price.width - 16) / 2) - 16;
+    ig.fillStyle(0xffd27a, 1);
+    ig.fillTriangle(ix, y - 7, ix - 8, y, ix, y + 7);
+    ig.fillTriangle(ix, y - 7, ix + 8, y, ix, y + 7);
+    host.add(ig);
+    if (q.daily && q.full && q.full !== q.price) {
+      var old = label(scene, -28, y + 28, EchoShop.fmt(q.full), '#cbb8e8');
+      host.add(old);
+      var strike = scene.add.graphics();
+      var half = Math.max(16, (old.width - 16) / 2);
+      strike.lineStyle(2, 0xf0b8c8, 1);
+      strike.lineBetween(-28 - half, y + 28, -28 + half, y + 28);
+      host.add(strike);
+      var tag = scene.add.graphics();
+      tag.fillStyle(0x3a1820, 1).fillRoundedRect(8, y + 16, 52, 24, 4);
+      tag.lineStyle(2, 0xffd27a, 1).strokeRoundedRect(8, y + 16, 52, 24, 4);
+      host.add(tag);
+      host.add(label(scene, 34, y + 28, '-25%', '#ffd27a'));
+    }
+  }
   function shopRows(tab) {
     if (!window.EchoShop) return [];
     var today = EchoShop.londonDate(new Date());
@@ -2386,7 +2525,11 @@
   var Shop = new Phaser.Class({
     Extends: Phaser.Scene,
     initialize: function Shop() { Phaser.Scene.call(this, { key: 'Shop' }); },
-    init: function (data) { this._leaving = false; this.tab = 'featured'; this.page = 0; this._confirmId = data && data.confirm; this.previewItem = null; },
+    init: function (data) {
+      this._leaving = false; this.tab = 'featured'; this.page = 0; this._confirmId = data && data.confirm; this.previewItem = null; this.minis = [];
+      var tab = ((window.location.hash || '').match(/tab=(featured|knight|trail|crest|frame)/) || [])[1];
+      if (tab) this.tab = tab;
+    },
     create: function () {
       var self = this;
       if (window.EchoShop) {
@@ -2452,64 +2595,89 @@
       var self = this;
       if (this.ui) this.ui.destroy();
       this.ui = this.add.container(0, 0);
+      this.minis = [];
       var today = window.EchoShop ? EchoShop.londonDate(new Date()) : '';
       var em = window.EchoShop ? EchoShop.fmt(EchoShop.balance()) : '0';
-      this.ui.add(txt(this, UI.portrait ? VW / 2 : VW * 0.66, UI.portrait ? 28 : 24, 'Style shop', UI.portrait ? 36 : 34, GOLD, 'Jacquard'));
-      var purse = txt(this, VW - 16, UI.portrait ? 28 : 24, 'Embers  ' + em, 14, GOLD);
+      var titleX = UI.portrait ? VW / 2 : Math.round(VW * 0.68);
+      this.ui.add(txt(this, titleX, UI.portrait ? 26 : 22, 'Style shop', UI.portrait ? 32 : 34, GOLD, 'Jacquard'));
+      var purse = txt(this, VW - 18, UI.portrait ? 26 : 22, 'Embers ' + em, 16, GOLD);
       purse.setOrigin(1, 0.5);
       this.ui.add(purse);
       var names = [['featured', 'Featured'], ['knight', 'Cloaks'], ['trail', 'Wakes'], ['crest', 'Crests'], ['frame', 'Frames']];
-      var span = UI.portrait ? VW - 16 : Math.min(640, VW * 0.7);
-      var x0 = UI.portrait ? VW / 2 : VW * 0.66;
-      var tabW = span / names.length - 6;
+      var span = UI.portrait ? VW - 20 : Math.min(620, Math.round(VW * 0.6));
+      var x0 = UI.portrait ? VW / 2 : Math.round(VW * 0.68);
+      var tabW = Math.floor(span / names.length) - 8;
       names.forEach(function (n, i) {
-        var b = button(self, x0 + (i - 2) * (tabW + 6), UI.portrait ? 64 : 56, tabW, 28, n[1], function () { self.tab = n[0]; self.page = 0; self.paint(); }, { size: 12, color: self.tab === n[0] ? GOLD : PALE });
+        var b = button(self, x0 + (i - 2) * (tabW + 8), UI.portrait ? 62 : 54, tabW, 32, n[1], function () { self.tab = n[0]; self.page = 0; self.paint(); }, { size: 16, color: self.tab === n[0] ? GOLD : PALE });
         self.ui.add(b);
       });
-      var note = '';
+      var note = 'Prices are fixed. Nothing is sold for money.';
       if (this.tab === 'featured' && window.EchoShop) {
         var ms = EchoShop.msUntilMidnight(new Date());
         var hh = Math.floor(ms / 3600000), mm = Math.floor((ms % 3600000) / 60000);
-        note = 'Same four cloths for every knight · 25% off · London midnight in ' + hh + 'h ' + mm + 'm · no boxes, no chance';
-      } else note = 'Prices are fixed. A featured dawn is cheaper. Legendaries wait for that dawn. Nothing is sold for money.';
-      var noteT = txt(this, x0, UI.portrait ? 96 : 84, note, 12, DIM);
+        note = 'Refreshes in ' + hh + 'h ' + (mm < 10 ? '0' : '') + mm + 'm    ·    same four for every knight';
+      }
+      var noteT = label(this, x0, UI.portrait ? 96 : 86, note, '#f4eaff');
       noteT.setWordWrapWidth(span);
       this.ui.add(noteT);
       var items = shopRows(this.tab);
-      var top = UI.portrait ? 136 : 108;
-      var bottom = VH - 52;
-      var rowH = this.tab === 'featured' ? (UI.portrait ? 64 : 68) : (UI.portrait ? 48 : 46);
-      var pageSize = Math.max(3, Math.floor((bottom - top) / rowH));
+      var areaX = UI.portrait ? 14 : Math.round(VW * 0.40);
+      var areaW = UI.portrait ? VW - 28 : VW - areaX - 16;
+      var areaY = UI.portrait ? 118 : 108;
+      var areaH = VH - (UI.portrait ? 58 : 52) - areaY;
+      var cols = 2, gap = 12, minH = UI.portrait ? 176 : 160;
+      var maxRows = Math.max(1, Math.floor((areaH + gap) / (minH + gap)));
+      var needRows = Math.max(1, Math.ceil(items.length / cols));
+      var rows = Math.min(needRows, maxRows);
+      var pageSize = cols * rows;
       var pages = Math.max(1, Math.ceil(items.length / pageSize));
       if (this.page >= pages) this.page = 0;
       var slice = items.slice(this.page * pageSize, this.page * pageSize + pageSize);
-      var w = Math.min(span, UI.portrait ? VW - 20 : 560);
+      var useRows = Math.max(1, Math.ceil(slice.length / cols));
+      var ch = Math.floor((areaH - gap * (useRows - 1)) / useRows);
+      var cw = Math.floor((areaW - gap) / cols);
       slice.forEach(function (item, i) {
         var q = EchoShop.quote(item.id, today);
-        var y = top + i * rowH + rowH / 2;
-        var b = button(self, x0, y, w, rowH - 8, '', function () { self.openConfirm(item); }, { size: 14 });
-        var sw = itemSwatch(self, item, rowH > 60 ? 40 : 30);
-        sw.setPosition(-w / 2 + 28, 0);
-        b.add(sw);
-        var name = txt(self, -w / 2 + 56, rowH > 60 ? -10 : 0, item.name, rowH > 60 ? 16 : 14, q.owned ? GOLD : PALE);
-        name.setOrigin(0, 0.5);
-        b.add(name);
-        var rar = (EchoShop.RAR[item.r] ? EchoShop.RAR[item.r].n : '') + ' · ' + (EchoShop.CATS[item.cat] ? EchoShop.CATS[item.cat].n : '');
-        if (q.daily) rar += ' · featured';
-        var sub = txt(self, -w / 2 + 56, rowH > 60 ? 10 : 14, rar, 11, '#' + (EchoShop.RAR[item.r] ? EchoShop.RAR[item.r].c.slice(1) : 'ffd27a'));
-        sub.setOrigin(0, 0.5);
-        if (rowH > 60) b.add(sub); else name.setY(-8), b.add(sub.setY(8));
-        var chip = q.owned ? (q.item && EchoShop.loadShop().eq[item.cat] === item.id ? 'Worn' : 'Owned') : (q.blocked ? 'Featured dawn' : (EchoShop.fmt(q.price) + (q.daily ? '  -25%' : '')));
-        var chipT = txt(self, w / 2 - 16, 0, chip, 13, q.short ? '#ffb4a8' : GOLD);
-        chipT.setOrigin(1, 0.5);
-        b.add(chipT);
-        self.ui.add(b);
+        var col = i % cols, row = Math.floor(i / cols);
+        var cx = areaX + cw / 2 + col * (cw + gap);
+        var cy = areaY + ch / 2 + row * (ch + gap);
+        var card = self.add.container(Math.round(cx), Math.round(cy));
+        var rc = rarityColor(item.r);
+        var g = self.add.graphics();
+        g.fillStyle(0x100c18, 0.94).fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 12);
+        g.lineStyle(3, q.owned ? 0xffd27a : rc, 1).strokeRoundedRect(-cw / 2, -ch / 2, cw, ch, 12);
+        g.fillStyle(rc, 0.95).fillRoundedRect(-cw / 2, -ch / 2, cw, 5, 2);
+        card.add(g);
+        var scale = Math.max(1.15, Math.min(UI.portrait ? 2.3 : 1.85, (ch - 140) / 46));
+        var look = previewLook(item);
+        var mini = miniFigure(self, card, look, 0, Math.round(-ch * 0.16), scale);
+        self.minis.push(mini);
+        var name = label(self, 0, Math.round(ch / 2 - 120), item.name, '#ffd27a');
+        card.add(name);
+        var rarName = (EchoShop.RAR[item.r] ? EchoShop.RAR[item.r].n : 'Cloth') + '  ' + (EchoShop.CATS[item.cat] ? EchoShop.CATS[item.cat].n : '');
+        var rar = label(self, 0, Math.round(ch / 2 - 88), rarName, EchoShop.RAR[item.r] ? EchoShop.RAR[item.r].c : '#e9dcff');
+        card.add(rar);
+        priceBlock(self, card, q, 0, Math.round(ch / 2 - 56));
+        var badge = q.owned ? (EchoShop.loadShop().eq[item.cat] === item.id ? 'Worn' : 'Owned') : (q.daily ? 'Daily' : '');
+        if (badge) {
+          var bw = badge.length * 10 + 16;
+          var bg = self.add.graphics();
+          bg.fillStyle(badge === 'Worn' ? 0x3a2810 : 0x1a1030, 0.95).fillRoundedRect(cw / 2 - bw - 8, -ch / 2 + 12, bw, 22, 4);
+          bg.lineStyle(1, 0xffd27a, 1).strokeRoundedRect(cw / 2 - bw - 8, -ch / 2 + 12, bw, 22, 4);
+          card.add(bg);
+          card.add(label(self, cw / 2 - bw / 2 - 8, -ch / 2 + 23, badge, '#ffd27a'));
+        }
+        card.setSize(cw, ch);
+        card.setInteractive({ useHandCursor: true });
+        card.on('pointerup', function () { self.previewItem = item; self.paintKnight(); self.openConfirm(item); });
+        self.ui.add(card);
       });
       if (pages > 1) {
-        this.ui.add(button(this, x0 - 80, VH - 26, 70, 28, 'Prev', function () { self.page = (self.page + pages - 1) % pages; self.paint(); }, { size: 12 }));
-        this.ui.add(txt(this, x0, VH - 26, (this.page + 1) + ' / ' + pages, 13, DIM));
-        this.ui.add(button(this, x0 + 80, VH - 26, 70, 28, 'Next', function () { self.page = (self.page + 1) % pages; self.paint(); }, { size: 12 }));
+        this.ui.add(button(this, VW / 2 - 78, VH - 26, 64, 30, 'Prev', function () { self.page = (self.page + pages - 1) % pages; self.paint(); }, { size: 16 }));
+        this.ui.add(txt(this, VW / 2, VH - 26, (this.page + 1) + ' / ' + pages, 16, '#e9dcff'));
+        this.ui.add(button(this, VW / 2 + 78, VH - 26, 64, 30, 'Next', function () { self.page = (self.page + 1) % pages; self.paint(); }, { size: 16 }));
       }
+      if (!this.previewItem && slice[0]) this.previewItem = slice[0];
       this.paintKnight();
     },
     openConfirm: function (item) {
@@ -2569,9 +2737,14 @@
     },
     update: function () {
       var k = this.preview && this.preview.knight;
-      if (!k || this._leaving) return;
-      var s = k.scaleX;
-      k.setScale(s, s * (1 + Math.sin(this.time.now / 300) * 0.015));
+      if (k && !this._leaving && k.visible) {
+        var s = k.scaleX;
+        k.setScale(s, s * (1 + Math.sin(this.time.now / 300) * 0.015));
+      }
+      (this.minis || []).forEach(function (mini) {
+        stepCape(mini.cape, mini.x - 4, mini.y - Math.round(12 * mini.scale), -0.85, Math.max(4, mini.scale * 2.6));
+        drawCape(mini.cape, mini.look.cape || 0x8a1830, Math.max(3, mini.scale * 2.2));
+      });
     }
   });
 
@@ -2600,7 +2773,7 @@
       var p = EchoShop.pass();
       var y = UI.portrait ? 28 : 22;
       this.ui.add(txt(this, VW / 2, y, 'Season pass', UI.portrait ? 36 : 32, GOLD, 'Jacquard'));
-      this.ui.add(txt(this, VW / 2, y + 26, p.name + '  ·  every tier is free', 14, PALE));
+      this.ui.add(label(this, VW / 2, y + 28, p.name + '  -  every tier is free', '#f4eaff'));
       var barW = Math.min(520, VW - 48), barY = y + 48;
       var g = this.add.graphics();
       g.fillStyle(0x120c1c, 1).fillRoundedRect(VW / 2 - barW / 2, barY, barW, 14, 7);
@@ -2610,7 +2783,7 @@
       this.ui.add(g);
       var prog = p.maxed ? ('Tier ' + p.tier + ' / ' + p.tiers + '  ·  complete') : ('Tier ' + p.tier + ' / ' + p.tiers + '  ·  ' + p.into + ' / ' + p.need + ' XP');
       prog += '  ·  ' + (p.days === 0 ? 'the vigil turns tonight' : (p.days + ' days left'));
-      this.ui.add(txt(this, VW / 2, barY + 26, prog, 13, GOLD));
+      this.ui.add(label(this, VW / 2, barY + 28, prog, '#ffd27a'));
       var noteY = barY + 46;
       if (p.banner) {
         var bw = Math.min(640, VW - 24), bh = UI.portrait ? 148 : 112;
@@ -2623,43 +2796,65 @@
         this.ui.add(button(this, VW / 2, noteY + bh - 20, 160, 28, 'I see it', function () { EchoShop.dismissBanner(); self.paint(); }, { size: 13, color: GOLD }));
         noteY += bh + 8;
       }
-      var help = txt(this, VW / 2, noteY + 8, 'XP from chambers you clear, stars on them, the daily chamber, and streaks. Rewards are cloth. If you already own it, the tier pays the Embers written on it.', 12, DIM);
+      var help = label(this, VW / 2, noteY + 10, 'Every tier is free. Rewards are cloth.', '#f4eaff');
       help.setWordWrapWidth(Math.min(640, VW - 36));
       this.ui.add(help);
-      var top = noteY + 36;
-      var bottom = VH - (UI.portrait ? 120 : 52);
-      var rowH = UI.portrait ? 46 : 36;
-      var pageSize = Math.max(4, Math.floor((bottom - top) / rowH));
+      var top = noteY + 34;
+      var bottom = VH - (UI.portrait ? 120 : 56);
+      var rowH = UI.portrait ? 76 : 66;
+      var pageSize = Math.max(3, Math.floor((bottom - top) / rowH));
       var pages = Math.max(1, Math.ceil(EchoShop.TIERS / pageSize));
       if (this.page >= pages) this.page = pages - 1;
       var start = this.page * pageSize;
       var ready = EchoShop.claimable();
+      var currentTier = p.tier > 0 ? p.tier : 1;
       for (var n = 0; n < pageSize && start + n < EchoShop.TIERS; n++) {
         (function (tier) {
           var reward = EchoShop.tierReward(tier);
           var reached = p.tier >= tier;
           var done = p.claimed.indexOf(tier) >= 0;
-          var owned = reward && EchoShop.owned(reward.item.id);
-          var yRow = top + n * rowH + rowH / 2;
-          var w = Math.min(680, VW - 28);
-          var label = (tier < 10 ? '0' : '') + tier + '   ' + (reward ? reward.item.name : '—');
-          if (done) label += '    ·    kept';
-          else if (reached && owned) label += '    ·    claim ' + reward.keep + ' Embers';
-          else if (reached) label += '    ·    claim';
-          else label += '    ·    locked';
-          var b = button(self, VW / 2, yRow, w, rowH - 6, '', reached && !done ? function () {
-            var res = EchoShop.claim(tier);
-            if (res.ok) Snd.play('star', 0.4, 1);
-            else Snd.play('thunk', 0.25, 0.8);
-            self.paint();
-          } : function () {}, { size: 14, color: done ? '#9d8cbf' : (reached ? GOLD : '#6d6284') });
+          var can = reached && !done;
+          var current = tier === currentTier;
+          var yRow = Math.round(top + n * rowH + rowH / 2);
+          var w = Math.min(720, VW - 20);
+          var row = self.add.container(Math.round(VW / 2), yRow);
+          var plate = self.add.graphics();
+          plate.fillStyle(current ? 0x2c1d44 : 0x120c1c, 1).fillRoundedRect(-w / 2, -rowH / 2 + 4, w, rowH - 8, 10);
+          plate.lineStyle(current || can ? 3 : 2, can ? 0xffd27a : (current ? 0xd89a3a : 0x4a3c64), 1).strokeRoundedRect(-w / 2, -rowH / 2 + 4, w, rowH - 8, 10);
+          row.add(plate);
+          if (can) row.add(self.add.image(w / 2 - 86, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd27a).setAlpha(0.5).setScale(0.62));
+          row.add(txt(self, -w / 2 + 30, 0, (tier < 10 ? '0' : '') + tier, 16, current ? '#ffd27a' : '#e9dcff'));
           if (reward) {
-            var sw = itemSwatch(self, reward.item, rowH > 40 ? 30 : 24);
-            sw.setPosition(-w / 2 + 22, 0);
-            b.add(sw);
+            var sw = itemSwatch(self, reward.item, UI.portrait ? 52 : 46);
+            sw.setPosition(-w / 2 + 78, 0);
+            row.add(sw);
+            var nm = label(self, -w / 2 + 114, 0, reward.item.name, '#f4eaff');
+            nm.setOrigin(0, 0.5);
+            row.add(nm);
           }
-          b.label.setOrigin(0, 0.5).setPosition(-w / 2 + 46, 0).setText(label);
-          self.ui.add(b);
+          var mark = self.add.graphics();
+          if (done) {
+            paintCheck(mark, w / 2 - 86, 0, 14);
+            row.add(mark);
+            var kept = label(self, w / 2 - 64, 0, 'Kept', '#ffd27a');
+            kept.setOrigin(0, 0.5);
+            row.add(kept);
+          } else if (can) {
+            var duplicate = reward && EchoShop.owned(reward.item.id);
+            var lab = duplicate ? (reward.keep + ' Embers') : 'Claim';
+            row.add(button(self, w / 2 - 78, 0, duplicate ? 132 : 100, 34, lab, function () {
+              var res = EchoShop.claim(tier);
+              if (res.ok) Snd.play('star', 0.4, 1); else Snd.play('thunk', 0.25, 0.8);
+              self.paint();
+            }, { size: 16, color: GOLD, fill: 0x5a3414 }));
+          } else {
+            paintLock(mark, w / 2 - 108, 0, 14);
+            row.add(mark);
+            var need = label(self, w / 2 - 84, 0, (tier * EchoShop.XP_TIER) + ' XP', '#e4d8f8');
+            need.setOrigin(0, 0.5);
+            row.add(need);
+          }
+          self.ui.add(row);
         })(start + n + 1);
       }
       var footY = UI.portrait ? VH - 68 : VH - 26;
