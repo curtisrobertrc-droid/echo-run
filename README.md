@@ -36,7 +36,7 @@ Both archives have `index.html` at the root. `daily.js` and `cosmetics.js` live 
 
 The Y8 zip sets `window.PORTAL = 'y8'` and loads `https://cdn.y8.com/minimal-sdk/2-0/y8.min.js`. Rewarded breaks (a hint, an extra Echo slot) and an interstitial on a cleared chamber call `y8.sdk().showAd` with `beforeAd` / `afterAd`, which pause and mute the game. Those calls wait until `window.Y8_APP_ID` and `window.Y8_GAME_ID` are filled in from the Y8 developer portal. Until then the SDK is loaded and `showAd` is not called.
 
-`tools/test_chambers.mjs` checks that the four Moonwell chambers can be cleared. `tools/test_leaderboard.mjs` checks the ledger client. `tools/daily-check.mjs` checks the daily chamber: the same London date builds the same chamber twice, the next date differs, the next 60 days all pass the solver, and an old `echorun.save.v1` still loads.
+`tools/test_chambers.mjs` checks that the four Moonwell chambers can be cleared. `tools/test_leaderboard.mjs` checks the ledger client. `tools/daily-check.mjs` checks the daily chamber. `tools/shop-check.mjs` checks Embers, the Style shop, the season pass, and that old saves still load.
 
 ```bash
 node tools/daily-check.mjs
@@ -51,6 +51,24 @@ A scored clear posts to the shared ledger with `game: 'echorun'`, `period: 'day'
 Stars from a daily clear (one for finishing, one for beating the time, one for taking no hit) add to the stars already stored for the sixteen chambers. That total unlocks cloak tints, echo-trail colours, and a three-day streak crest in the **Wardrobe**. They are visual only. Nothing is sold.
 
 Daily progress is `echorun.daily.v1`. Cosmetics are `echorun.cosmetics.v1`. The campaign save key is unchanged.
+
+## Embers, Style shop, Season pass
+
+Embers are this game's currency. They are earned by clearing chambers, by stars, by the daily chamber, and by streak milestones. They are not for sale, and nothing in the shop changes the climb.
+
+The **Style shop** sells a fixed catalogue of cloaks, wakes, crests, and title frames. Prices are shown before you buy. One featured row, the same for every knight, is chosen from the London date and discounted 25%. Legendaries are only on that row. There is no random draw.
+
+The **Season pass** is a free 24-tier track for the London month. XP comes from clears, stars, the daily chamber, and streaks. Every tier is free. Rewards are cosmetic. When the month changes, the track starts again and a banner says so. Cloth you already claimed stays in the Wardrobe.
+
+Owned shop and season cloth is worn from the Wardrobe, beside the star-earned set. Citadel Ash, Thorn Cloak, Wellwater, Ember Cloak, Pale Wake, Violet Wake, Gilded Wake, and the Streak Crest are unchanged.
+
+A locked **Fourfold Vigil** slot sits in the Wardrobe. It reads `echorun.fourfold.v1` and never writes it. A later pass can set that flag to `1`.
+
+New keys, all versioned: `echorun.embers.v1`, `echorun.shop.v1`, `echorun.season.v1`. A broken or missing value falls back to an empty purse, an empty wardrobe rack, or a fresh season. The older three saves are not rewritten.
+
+```bash
+node tools/shop-check.mjs
+```
 
 ## Shared ledger
 

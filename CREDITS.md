@@ -3,6 +3,8 @@
 Game design, code, level design and procedural prop art (spikes, pressure plates, gates,
 arrow launchers, arrows, lift trim, rune glyphs, glow/fog/light-shaft textures): original work for Echo Run.
 
+Cloak tints, ghost-trail colours, crests, and title frames in the Style shop and the Season pass are procedural and original. No new third-party art was added for them.
+
 No assets were purchased. Every third-party asset below is public domain (CC0) or under an open licence.
 
 ## Art — Luis Zuno (ansimuz), CC0 / public domain
