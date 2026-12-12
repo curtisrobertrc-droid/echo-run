@@ -62,7 +62,7 @@ The **Season pass** is a free 24-tier track for the London month. XP comes from 
 
 Owned shop and season cloth is worn from the Wardrobe, beside the star-earned set. Citadel Ash, Thorn Cloak, Wellwater, Ember Cloak, Pale Wake, Violet Wake, Gilded Wake, and the Streak Crest are unchanged.
 
-A locked **Fourfold Vigil** slot sits in the Wardrobe. It reads `echorun.fourfold.v1` and never writes it. A later pass can set that flag to `1`.
+A **Fourfold Vigil** slot sits in the Wardrobe. It stays locked until `echorun.fourfold.v1` is `"1"`. Ordinary play never writes that key. When the game is inside a Deadspan Arcade frame, the parent may post `{ type: 'arcade-fourfold', value: true }`. That sets the flag. If the Wardrobe is open, the crest row refreshes. If the Style shop is open, its preview refreshes. The game does not answer the message. Played on its own (itch, Y8, GitHub Pages), with no parent, the crest stays locked unless the flag was set earlier. Once set, it stays set.
 
 New keys, all versioned: `echorun.embers.v1`, `echorun.shop.v1`, `echorun.season.v1`. A broken or missing value falls back to an empty purse, an empty wardrobe rack, or a fresh season. The older three saves are not rewritten.
 

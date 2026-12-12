@@ -4,7 +4,9 @@
    No loot boxes: every price and every tier reward is fixed before you choose.
    The featured row is the same for every knight on a London date.
    Saves: echorun.embers.v1, echorun.shop.v1, echorun.season.v1.
-   echorun.fourfold.v1 is read and never written. A later pass may set it to "1". */
+   echorun.fourfold.v1 is the Played-all-4 crest. Ordinary play never writes it.
+   A parent frame may post { type: 'arcade-fourfold', value: true }. That sets
+   the flag to "1" and the crest can be worn. This file never sends data out. */
 (function (root) {
   'use strict';
   var EMBER_KEY = 'echorun.embers.v1';
@@ -396,6 +398,28 @@
   function fourfoldLit(storage) {
     try { return storeOf(storage).getItem(FOURFOLD_KEY) === '1'; } catch (e) { return false; }
   }
+  function acceptFourfoldMessage(data, storage) {
+    if (!data || typeof data !== 'object') return false;
+    if (data.type !== 'arcade-fourfold' || data.value !== true) return false;
+    try { storeOf(storage).setItem(FOURFOLD_KEY, '1'); } catch (e) { return false; }
+    return true;
+  }
+  function installFourfoldListener(target, storage, onChange) {
+    var win = target || (typeof window !== 'undefined' ? window : null);
+    if (!win || typeof win.addEventListener !== 'function') return function () {};
+    function onMsg(ev) {
+      var parent = win.parent || null;
+      var source = ev && ev.source;
+      if (source && source !== win && source !== parent) return;
+      if (acceptFourfoldMessage(ev && ev.data, storage)) {
+        if (typeof onChange === 'function') onChange();
+      }
+    }
+    win.addEventListener('message', onMsg);
+    return function () {
+      try { win.removeEventListener('message', onMsg); } catch (e) {}
+    };
+  }
   function clampStars(n) {
     n = n | 0;
     if (n < 0) return 0;
@@ -686,7 +710,9 @@
     items: items, shopItems: shopItems, find: find, sellable: sellable,
     loadEmbers: loadEmbers, loadShop: loadShop, balance: balance, owned: owned, priceOf: priceOf,
     featured: featured, featuredOn: featuredOn, quote: quote, buy: buy, grantItem: grantItem,
-    equip: equip, clearSlot: clearSlot, fourfoldLit: fourfoldLit, reconcile: reconcile,
+    equip: equip, clearSlot: clearSlot, fourfoldLit: fourfoldLit,
+    acceptFourfoldMessage: acceptFourfoldMessage, installFourfoldListener: installFourfoldListener,
+    reconcile: reconcile,
     pass: pass, dismissBanner: dismissBanner, noteProgress: noteProgress, claim: claim, claimable: claimable,
     tierReward: tierReward, tierOf: tierOf, present: present, fmt: fmt
   };
