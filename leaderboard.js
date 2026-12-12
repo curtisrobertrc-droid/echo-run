@@ -117,6 +117,13 @@
       runMs: Math.max(0, Math.min(24 * 60 * 60 * 1000, fields.runMs | 0))
     };
     if (AVATARS.indexOf(fields.avatar) >= 0) body.avatar = fields.avatar;
+    if (fields.period === 'day') {
+      var date = String(fields.date || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        body.period = 'day';
+        body.date = date;
+      }
+    }
     return body;
   }
   function normalizeBoard(data) {
@@ -163,9 +170,16 @@
           return lists;
         });
       },
-      scores: function (period) {
-        var p = period === 'all' ? 'all' : 'week';
-        return fetchJson(base + '/api/scores?game=' + GAME_ID + '&period=' + p + '&limit=20', { cache: 'no-store' }, 4000).then(function (r) {
+      scores: function (period, date) {
+        var p = period === 'all' ? 'all' : period === 'day' ? 'day' : 'week';
+        var url = base + '/api/scores?game=' + GAME_ID + '&period=' + p + '&limit=20';
+        if (p === 'day') {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
+            return Promise.resolve({ ok: false, rejected: true, status: 0, entries: [], weekKey: '' });
+          }
+          url += '&date=' + date;
+        }
+        return fetchJson(url, { cache: 'no-store' }, 4000).then(function (r) {
           if (!r.ok) return { ok: false, rejected: r.status === 400, status: r.status, entries: [], weekKey: '' };
           var board = normalizeBoard(r.data);
           board.ok = true;
@@ -174,6 +188,10 @@
         });
       },
       submit: function (fields) {
+        fields = fields || {};
+        if (fields.period === 'day' && !/^\d{4}-\d{2}-\d{2}$/.test(String(fields.date || ''))) {
+          return Promise.resolve({ ok: false, rejected: false, local: true });
+        }
         var body = buildScoreBody(fields);
         if (!isListedNickname(body.nickname, lists) || body.score <= 0) return Promise.resolve({ ok: false, rejected: false, local: true });
         return fetchJson(base + '/api/scores', {

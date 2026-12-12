@@ -27,7 +27,7 @@ This root is the **GitHub Pages** build. It has no ads and no trackers.
 python3 tools/build_release.py
 ```
 
-Both archives have `index.html` at the root.
+Both archives have `index.html` at the root. `daily.js` and `cosmetics.js` live beside it, so this command is the only build step for the itch zip and the Y8 zip.
 
 | Zip | Who it is for | Ads |
 | --- | --- | --- |
@@ -36,7 +36,21 @@ Both archives have `index.html` at the root.
 
 The Y8 zip sets `window.PORTAL = 'y8'` and loads `https://cdn.y8.com/minimal-sdk/2-0/y8.min.js`. Rewarded breaks (a hint, an extra Echo slot) and an interstitial on a cleared chamber call `y8.sdk().showAd` with `beforeAd` / `afterAd`, which pause and mute the game. Those calls wait until `window.Y8_APP_ID` and `window.Y8_GAME_ID` are filled in from the Y8 developer portal. Until then the SDK is loaded and `showAd` is not called.
 
-`tools/test_chambers.mjs` checks that the four Moonwell chambers can be cleared. `tools/test_leaderboard.mjs` checks the ledger client.
+`tools/test_chambers.mjs` checks that the four Moonwell chambers can be cleared. `tools/test_leaderboard.mjs` checks the ledger client. `tools/daily-check.mjs` checks the daily chamber: the same London date builds the same chamber twice, the next date differs, the next 60 days all pass the solver, and an old `echorun.save.v1` still loads.
+
+```bash
+node tools/daily-check.mjs
+```
+
+## Daily chamber
+
+The main menu has **Daily #N**. Daily #1 is 2026-01-01, counted on the Europe/London calendar, so 2026-12-12 is Daily #346. The layout is chosen with a seeded PRNG and only kept if the solver clears it without a death. The first visit of a London day is the scored run. Leaving it, or clearing it, spends that attempt. Later visits are labelled **Practice** and are not posted.
+
+A scored clear posts to the shared ledger with `game: 'echorun'`, `period: 'day'` and `date: 'YYYY-MM-DD'`. The results screen reads `GET /api/scores?game=echorun&period=day&date=YYYY-MM-DD`. The service already accepts that shape for Outpost. It still has to allow the game id `echorun`, as noted below.
+
+Stars from a daily clear (one for finishing, one for beating the time, one for taking no hit) add to the stars already stored for the sixteen chambers. That total unlocks cloak tints, echo-trail colours, and a three-day streak crest in the **Wardrobe**. They are visual only. Nothing is sold.
+
+Daily progress is `echorun.daily.v1`. Cosmetics are `echorun.cosmetics.v1`. The campaign save key is unchanged.
 
 ## Shared ledger
 
@@ -44,7 +58,8 @@ Scores go to `https://deadspan-arcade.netlify.app`.
 
 - `GET /api/nickname-words`
 - `GET /api/scores?game=echorun&period=week|all&limit=20`
-- `POST /api/scores` with `{game:'echorun', nickname, avatar, score, platform, runMs}`
+- `POST /api/scores` with `{game:'echorun', nickname, avatar, score, platform, runMs}` for a chamber, or the same body plus `period:'day'` and `date:'YYYY-MM-DD'` for the daily
+- `GET /api/scores?game=echorun&period=day&date=YYYY-MM-DD` for that day's board
 
 Nicknames are two words from that list (or the built-in copy of it). There is no text field and no chat. The platform is `web`, `itch`, `telegram`, `y8`, or `arcade`. Inside a Deadspan Arcade frame the game also posts `{type:'deadspan-arcade:score', score}` to the parent.
 
