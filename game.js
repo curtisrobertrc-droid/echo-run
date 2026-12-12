@@ -164,6 +164,10 @@
     if (family === 'Jacquard') t.setShadow(2, 2, '#05030a', 0, true, true);
     return t;
   }
+  function below(anchor, item, gap) {
+    item.y = Math.round(anchor.y + anchor.height / 2 + (gap || 0) + item.height / 2);
+    return item;
+  }
   function label(scene, x, y, s, color) {
     var t = scene.add.text(Math.round(x), Math.round(y), s, {
       fontFamily: 'sans-serif',
@@ -2277,11 +2281,15 @@
       backdrop(this, 'nave', null);
       this.add.image(0, 0, 'vignette').setOrigin(0).setAlpha(0.88);
       var px = UI.portrait ? VW / 2 : Math.min(200, VW * 0.22);
-      txt(this, UI.portrait ? VW / 2 : px, UI.portrait ? 32 : 36, 'Wardrobe', UI.portrait ? 42 : 40, GOLD, 'Jacquard');
-      var sub = txt(this, UI.portrait ? VW / 2 : px, UI.portrait ? 56 : 64, UI.portrait ? 'Claimed cloth. The climb does not change.' : 'Star cloth, and cloth you have claimed.\nNothing here changes the climb.', 13, DIM);
-      sub.setWordWrapWidth(UI.portrait ? VW - 40 : 280);
+      var title = txt(this, px, UI.portrait ? 28 : 32, 'Wardrobe', UI.portrait ? 42 : 40, GOLD, 'Jacquard');
+      var sub = txt(this, px, 0, UI.portrait ? 'Claimed cloth. The climb does not change.' : 'Star cloth, and cloth you have claimed.\nNothing here changes the climb.', 13, DIM);
+      sub.setWordWrapWidth(UI.portrait ? VW - 48 : 260);
+      below(title, sub, 10);
+      var tabY = UI.portrait ? 96 : 36;
+      if (UI.portrait) tabY = Math.max(tabY, Math.round(sub.y + sub.height / 2 + 10 + 15));
       this.preview = { echoes: [], knight: null, cape: null, crest: null, card: null, cardT: null };
       var py = UI.portrait ? 248 : VH * 0.62;
+      if (UI.portrait) py = Math.max(py, Math.round(tabY + 15 + 16 + 120));
       this.previewAt = { x: px, y: py };
       var scale = UI.portrait ? 2 : 2.8;
       this.preview.echoes.push(this.add.sprite(px - 48, py, 'hero', 1).setOrigin(0.5, 60 / 64).setScale(scale * 0.92).setAlpha(0.45));
@@ -2297,7 +2305,7 @@
       var tabX0 = UI.portrait ? VW / 2 : (VW * 0.34 + (VW - 20) / 2) / 1;
       if (!UI.portrait) tabX0 = VW * 0.67;
       this.tabs = names.map(function (n, i) {
-        var b = button(self, tabX0 + (i - 1.5) * (tabW + 6), UI.portrait ? 96 : 36, tabW, 30, n[1], function () {
+        var b = button(self, tabX0 + (i - 1.5) * (tabW + 6), tabY, tabW, 30, n[1], function () {
           self.tab = n[0]; self.page = 0; self.refresh();
         }, { size: 13 });
         b.cat = n[0];
@@ -2599,16 +2607,19 @@
       var today = window.EchoShop ? EchoShop.londonDate(new Date()) : '';
       var em = window.EchoShop ? EchoShop.fmt(EchoShop.balance()) : '0';
       var titleX = UI.portrait ? VW / 2 : Math.round(VW * 0.68);
-      this.ui.add(txt(this, titleX, UI.portrait ? 26 : 22, 'Style shop', UI.portrait ? 32 : 34, GOLD, 'Jacquard'));
-      var purse = txt(this, VW - 18, UI.portrait ? 26 : 22, 'Embers ' + em, 16, GOLD);
+      var title = txt(this, titleX, UI.portrait ? 24 : 20, 'Style shop', UI.portrait ? 32 : 34, GOLD, 'Jacquard');
+      this.ui.add(title);
+      var purse = txt(this, VW - 18, title.y, 'Embers ' + em, 16, GOLD);
       purse.setOrigin(1, 0.5);
       this.ui.add(purse);
       var names = [['featured', 'Featured'], ['knight', 'Cloaks'], ['trail', 'Wakes'], ['crest', 'Crests'], ['frame', 'Frames']];
       var span = UI.portrait ? VW - 20 : Math.min(620, Math.round(VW * 0.6));
       var x0 = UI.portrait ? VW / 2 : Math.round(VW * 0.68);
       var tabW = Math.floor(span / names.length) - 8;
+      var tabH = 32;
+      var tabY = Math.round(title.y + title.height / 2 + 10 + tabH / 2);
       names.forEach(function (n, i) {
-        var b = button(self, x0 + (i - 2) * (tabW + 8), UI.portrait ? 62 : 54, tabW, 32, n[1], function () { self.tab = n[0]; self.page = 0; self.paint(); }, { size: 16, color: self.tab === n[0] ? GOLD : PALE });
+        var b = button(self, x0 + (i - 2) * (tabW + 8), tabY, tabW, tabH, n[1], function () { self.tab = n[0]; self.page = 0; self.paint(); }, { size: 16, color: self.tab === n[0] ? GOLD : PALE });
         self.ui.add(b);
       });
       var note = 'Prices are fixed. Nothing is sold for money.';
@@ -2617,13 +2628,14 @@
         var hh = Math.floor(ms / 3600000), mm = Math.floor((ms % 3600000) / 60000);
         note = 'Refreshes in ' + hh + 'h ' + (mm < 10 ? '0' : '') + mm + 'm    ·    same four for every knight';
       }
-      var noteT = label(this, x0, UI.portrait ? 96 : 86, note, '#f4eaff');
+      var noteT = label(this, x0, 0, note, '#f4eaff');
       noteT.setWordWrapWidth(span);
+      below({ y: tabY, height: tabH }, noteT, 10);
       this.ui.add(noteT);
       var items = shopRows(this.tab);
       var areaX = UI.portrait ? 14 : Math.round(VW * 0.40);
       var areaW = UI.portrait ? VW - 28 : VW - areaX - 16;
-      var areaY = UI.portrait ? 118 : 108;
+      var areaY = Math.round(noteT.y + noteT.height / 2 + 14);
       var areaH = VH - (UI.portrait ? 58 : 52) - areaY;
       var cols = 2, gap = 12, minH = UI.portrait ? 176 : 160;
       var maxRows = Math.max(1, Math.floor((areaH + gap) / (minH + gap)));
@@ -2771,10 +2783,12 @@
       if (this.ui) this.ui.destroy();
       this.ui = this.add.container(0, 0);
       var p = EchoShop.pass();
-      var y = UI.portrait ? 28 : 22;
-      this.ui.add(txt(this, VW / 2, y, 'Season pass', UI.portrait ? 36 : 32, GOLD, 'Jacquard'));
-      this.ui.add(label(this, VW / 2, y + 28, p.name + '  -  every tier is free', '#f4eaff'));
-      var barW = Math.min(520, VW - 48), barY = y + 48;
+      var title = txt(this, VW / 2, UI.portrait ? 26 : 20, 'Season pass', UI.portrait ? 36 : 32, GOLD, 'Jacquard');
+      this.ui.add(title);
+      var monthLine = label(this, VW / 2, 0, p.name + '  -  every tier is free', '#f4eaff');
+      below(title, monthLine, 8);
+      this.ui.add(monthLine);
+      var barW = Math.min(520, VW - 48), barY = Math.round(monthLine.y + monthLine.height / 2 + 12);
       var g = this.add.graphics();
       g.fillStyle(0x120c1c, 1).fillRoundedRect(VW / 2 - barW / 2, barY, barW, 14, 7);
       var frac = p.maxed ? 1 : Math.max(0, Math.min(1, p.into / p.need));
@@ -2786,14 +2800,18 @@
       this.ui.add(label(this, VW / 2, barY + 28, prog, '#ffd27a'));
       var noteY = barY + 46;
       if (p.banner) {
-        var bw = Math.min(640, VW - 24), bh = UI.portrait ? 148 : 112;
+        var bw = Math.min(640, VW - 24);
+        var banner = txt(this, VW / 2, 0, 'The vigil turns. A new season has begun.', 15, GOLD, 'Jacquard');
+        var detail = txt(this, VW / 2, 0, p.name + ' is open. Every tier is free. Cloth you already claimed stays in the Wardrobe.', 13, PALE);
+        detail.setWordWrapWidth(bw - 48);
+        banner.y = Math.round(noteY + 14 + banner.height / 2);
+        below(banner, detail, 8);
+        var buttonY = Math.round(detail.y + detail.height / 2 + 12 + 14);
+        var bh = Math.round(buttonY + 14 + 14 - noteY);
         this.ui.add(panel(this, VW / 2, noteY + bh / 2, bw, bh));
-        var banner = txt(this, VW / 2, noteY + 18, 'The vigil turns. A new season has begun.', 15, GOLD, 'Jacquard');
         this.ui.add(banner);
-        var detail = txt(this, VW / 2, noteY + 46, p.name + ' is open. Every tier is free. Cloth you already claimed stays in the Wardrobe.', 13, PALE);
-        detail.setWordWrapWidth(bw - 40);
         this.ui.add(detail);
-        this.ui.add(button(this, VW / 2, noteY + bh - 20, 160, 28, 'I see it', function () { EchoShop.dismissBanner(); self.paint(); }, { size: 13, color: GOLD }));
+        this.ui.add(button(this, VW / 2, buttonY, 160, 28, 'I see it', function () { EchoShop.dismissBanner(); self.paint(); }, { size: 13, color: GOLD }));
         noteY += bh + 8;
       }
       var help = label(this, VW / 2, noteY + 10, 'Every tier is free. Rewards are cloth.', '#f4eaff');
@@ -2802,7 +2820,7 @@
       var top = noteY + 34;
       var bottom = VH - (UI.portrait ? 120 : 56);
       var rowH = UI.portrait ? 76 : 66;
-      var pageSize = Math.max(3, Math.floor((bottom - top) / rowH));
+      var pageSize = Math.max(1, Math.floor((bottom - top) / rowH));
       var pages = Math.max(1, Math.ceil(EchoShop.TIERS / pageSize));
       if (this.page >= pages) this.page = pages - 1;
       var start = this.page * pageSize;
