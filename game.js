@@ -2873,9 +2873,30 @@
     }
   });
 
+  // A parent arcade frame may post { type: 'arcade-fourfold', value: true }.
+  // That lights the crest. Nothing is sent back. With no such message, the crest stays locked.
+  function openScene(key) {
+    var mgr = window.game && window.game.scene;
+    if (!mgr || typeof mgr.isActive !== 'function' || !mgr.isActive(key)) return null;
+    if (typeof mgr.getScene === 'function') return mgr.getScene(key);
+    if (typeof mgr.get === 'function') return mgr.get(key);
+    return null;
+  }
+  function refreshOpenCrest() {
+    var wardrobe = openScene('Wardrobe');
+    if (wardrobe && !wardrobe._leaving && wardrobe.status && typeof wardrobe.refresh === 'function') wardrobe.refresh();
+    var shop = openScene('Shop');
+    if (!shop || shop._leaving) return;
+    if (shop._confirm && typeof shop.paintKnight === 'function') shop.paintKnight();
+    else if (shop.hint && typeof shop.paint === 'function') shop.paint();
+  }
+
   // ---------------- start ----------------
   function start() {
     applyLayout();
+    if (window.EchoShop && typeof EchoShop.installFourfoldListener === 'function') {
+      EchoShop.installFourfoldListener(window, null, refreshOpenCrest);
+    }
     if (window.BoardApi) BoardApi.boot();
     window.EchoNav = {
       sync: function () {

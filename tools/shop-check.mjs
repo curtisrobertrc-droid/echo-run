@@ -165,5 +165,66 @@ check('ordinary play never writes the fourfold flag', quiet.getItem(S.FOURFOLD_K
 const present = S.present({ knight: 'ash', trail: 'pale', crest: true, tint: null, cape: null, trailTint: null }, kept);
 check('a lit fourfold crest is only visual', present.crest === true && present.crestStyle === 'four' && present.crestId === 'fourfold');
 
+const box = memory();
+box.setItem('echorun.save.v1', oldSave);
+box.setItem('echorun.embers.v1', '{"v":1,"balance":10}');
+const saveBefore = box.getItem('echorun.save.v1');
+const emberBefore = box.getItem('echorun.embers.v1');
+check('other messages do not light the crest', S.acceptFourfoldMessage({ type: 'hello', value: true }, box) === false && box.getItem(S.FOURFOLD_KEY) == null);
+check('a numeric flag does not light the crest', S.acceptFourfoldMessage({ type: 'arcade-fourfold', value: 1 }, box) === false && box.getItem(S.FOURFOLD_KEY) == null);
+check('a string flag does not light the crest', S.acceptFourfoldMessage({ type: 'arcade-fourfold', value: 'true' }, box) === false && box.getItem(S.FOURFOLD_KEY) == null);
+check('a true fourfold message sets the flag', S.acceptFourfoldMessage({ type: 'arcade-fourfold', value: true }, box) === true && box.getItem(S.FOURFOLD_KEY) === '1' && S.fourfoldLit(box) === true);
+check('a later denial leaves the flag set', S.acceptFourfoldMessage({ type: 'arcade-fourfold', value: false }, box) === false && box.getItem(S.FOURFOLD_KEY) === '1');
+check('the message does not touch other saves', box.getItem('echorun.save.v1') === saveBefore && box.getItem('echorun.embers.v1') === emberBefore);
+check('the crest can be worn after the message', S.equip('fourfold', box).equipped === true);
+const blocked = { getItem() { return null; }, setItem() { throw new Error('blocked'); } };
+check('a blocked store does not light the crest', S.acceptFourfoldMessage({ type: 'arcade-fourfold', value: true }, blocked) === false && S.fourfoldLit(blocked) === false);
+
+function frame() {
+  const listeners = [];
+  const win = {
+    parent: null,
+    addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+    removeEventListener(type, fn) {
+      if (type !== 'message') return;
+      const i = listeners.indexOf(fn);
+      if (i >= 0) listeners.splice(i, 1);
+    },
+    dispatch(ev) { listeners.slice().forEach((fn) => fn(ev)); },
+    sent: 0,
+    postMessage() { this.sent += 1; }
+  };
+  const parent = { name: 'parent', sent: 0, postMessage() { this.sent += 1; } };
+  const other = { name: 'other' };
+  win.parent = parent;
+  return { win, parent, other };
+}
+const live = memory();
+const host = frame();
+let paints = 0;
+const stop = S.installFourfoldListener(host.win, live, () => { paints += 1; });
+host.win.dispatch({ source: host.other, data: { type: 'arcade-fourfold', value: true } });
+check('a message from another window is ignored', live.getItem(S.FOURFOLD_KEY) == null && paints === 0);
+host.win.dispatch({ source: host.parent, data: { type: 'deadspan-arcade:score', score: 10 } });
+check('another message type is ignored', live.getItem(S.FOURFOLD_KEY) == null && paints === 0);
+host.win.dispatch({ source: host.parent, data: { type: 'arcade-fourfold', value: true } });
+check('a parent message lights the crest and refreshes', live.getItem(S.FOURFOLD_KEY) === '1' && paints === 1 && S.fourfoldLit(live) === true && S.equip('fourfold', live).equipped === true);
+host.win.dispatch({ source: host.win, data: { type: 'arcade-fourfold', value: true } });
+check('a message from this window is accepted and the flag stays set', live.getItem(S.FOURFOLD_KEY) === '1' && paints === 2);
+check('the listener sends nothing out', host.win.sent === 0 && host.parent.sent === 0);
+stop();
+host.win.dispatch({ source: host.parent, data: { type: 'arcade-fourfold', value: true } });
+check('removing the listener stops refresh', paints === 2);
+const alone = frame();
+alone.win.parent = alone.win;
+const solo = memory();
+let soloPaints = 0;
+S.installFourfoldListener(alone.win, solo, () => { soloPaints += 1; });
+alone.win.dispatch({ source: alone.other, data: { type: 'arcade-fourfold', value: true } });
+check('standalone still ignores an unrelated window', solo.getItem(S.FOURFOLD_KEY) == null && soloPaints === 0 && S.equip('fourfold', solo).reason === 'locked');
+const noop = S.installFourfoldListener({}, memory(), () => { paints += 1; });
+check('a window without events is left alone', typeof noop === 'function' && paints === 2);
+noop();
+
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all passed');
