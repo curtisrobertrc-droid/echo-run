@@ -72,7 +72,7 @@ node tools/shop-check.mjs
 
 ## Shared ledger
 
-Scores go to `https://deadspan-arcade.netlify.app`.
+Scores go to `https://deadspan-arcade.curtis-robert-rc.workers.dev`.
 
 - `GET /api/nickname-words`
 - `GET /api/scores?game=echorun&period=week|all&limit=20`

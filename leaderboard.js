@@ -3,7 +3,7 @@
    run still ends and the best score stays on the device. */
 (function (root) {
   'use strict';
-  var DEFAULT_URL = 'https://deadspan-arcade.netlify.app';
+  var DEFAULT_URL = 'https://deadspan-arcade.curtis-robert-rc.workers.dev';
   var GAME_ID = 'echorun';
   var NICK_KEY = 'echorun_nick_v1';
   var MAX_SCORE = 99999999;

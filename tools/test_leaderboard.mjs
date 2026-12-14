@@ -24,7 +24,7 @@ check('platform y8', B.platformFrom({ portal: 'y8', host: 'cdn.example.com' }) =
 check('platform telegram', B.platformFrom({ host: 'curtisrobertrc-droid.github.io', inTelegram: true }) === 'telegram');
 check('platform web', B.platformFrom({ host: 'curtisrobertrc-droid.github.io' }) === 'web');
 check('platform arcade', B.platformFrom({ host: 'github.io', search: '?arcade=1' }) === 'arcade');
-check('arcade frame', B.arcadeFrame({ inFrame: true, ancestors: ['https://deadspan-arcade.netlify.app'] }));
+check('arcade frame', B.arcadeFrame({ inFrame: true, ancestors: ['https://deadspan-arcade.curtis-robert-rc.workers.dev'] }));
 check('no arcade post when top level', !B.arcadeFrame({ inFrame: false, search: '?arcade=1' }));
 
 const body = B.buildScoreBody({ nickname: 'Brave Finch', avatar: '🦊', score: 12.9, platform: 'web', runMs: 1500.2 });
