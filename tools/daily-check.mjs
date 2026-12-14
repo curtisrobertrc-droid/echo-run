@@ -109,7 +109,7 @@ check('star sum uses the best', D.starSum(D.loadState(dayStore)) === 3);
 
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 
-const probeUrl = 'https://deadspan-arcade.netlify.app/api/scores?game=echorun&period=day&date=' + today + '&limit=5';
+const probeUrl = 'https://deadspan-arcade.curtis-robert-rc.workers.dev/api/scores?game=echorun&period=day&date=' + today + '&limit=5';
 try {
   const res = await fetch(probeUrl, { signal: AbortSignal.timeout(6000) });
   const text = await res.text();
