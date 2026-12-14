@@ -7,6 +7,7 @@
 Paste the Y8 app id and game id into the injected snippet (window.Y8_APP_ID / window.Y8_GAME_ID)
 before expecting ads. Until those are set, the Y8 build loads the SDK and does not call showAd.
 """
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -56,6 +57,27 @@ def inject_sdk() -> None:
         raise SystemExit('SDK snippet did not land once')
 
 
+def local_refs(html: str) -> list:
+    found = []
+    for raw in re.findall(r'''(?:src|href)=["']([^"']+)["']''', html):
+        found.append(raw)
+    for raw in re.findall(r'''url\(\s*['"]?([^'")]+)['"]?\s*\)''', html):
+        found.append(raw)
+    return found
+
+
+def assert_present(names: list, html: str, label: str) -> None:
+    missing = []
+    for raw in local_refs(html):
+        path = raw.split('?', 1)[0].split('#', 1)[0]
+        if not path or path.startswith(('http://', 'https://', '//', 'data:', 'mailto:')):
+            continue
+        if path not in names:
+            missing.append(path)
+    if missing:
+        raise SystemExit(f'{label} is missing {", ".join(missing)}')
+
+
 def make_zip(src: Path, dest: Path) -> tuple:
     if dest.exists():
         dest.unlink()
@@ -77,6 +99,7 @@ if __name__ == '__main__':
     RELEASE.mkdir(exist_ok=True)
     copy_game(ITCH)
     itch_names, itch_html = make_zip(ITCH, ITCH_ZIP)
+    assert_present(itch_names, itch_html, 'itch zip')
     if 'y8.min.js' in itch_html or 'window.PORTAL' in itch_html:
         raise SystemExit('itch zip picked up a Y8 reference')
     if 'sad.adsgram' in itch_html or 'googletag' in itch_html or 'google-analytics' in itch_html:
@@ -88,4 +111,5 @@ if __name__ == '__main__':
     y8_names, y8_html = make_zip(Y8, Y8_ZIP)
     if y8_html.count('y8.min.js') != 1 or y8_html.count("window.PORTAL='y8'") != 1:
         raise SystemExit('Y8 zip is missing the SDK snippet')
+    assert_present(y8_names, y8_html, 'Y8 zip')
     print(f'wrote {Y8_ZIP} ({Y8_ZIP.stat().st_size} bytes, {len(y8_names)} files)')

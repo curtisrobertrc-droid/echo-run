@@ -206,6 +206,71 @@
     c.label = t; c.redraw = draw;
     return c;
   }
+  function challengeLists() {
+    if (window.BoardApi && BoardApi.client && BoardApi.client.lists) return BoardApi.client.lists();
+    if (window.EchoBoard && EchoBoard.fallbackLists) return EchoBoard.fallbackLists();
+    return [[], []];
+  }
+  function challengeAvatars() {
+    return (window.EchoBoard && EchoBoard.AVATARS) ? EchoBoard.AVATARS : [];
+  }
+  function fitBanner(t, message, maxW) {
+    t.setWordWrapWidth(Math.max(160, maxW - 40));
+    t.setText(message);
+    if (t.height > 36) {
+      var split = message.replace(" on today's Echo Run, beat it.", "\non today's Echo Run, beat it.");
+      if (split !== message) t.setText(split);
+    }
+    return t;
+  }
+  function challengePlate(scene, x, anchorBottom, maxW, message) {
+    var t = txt(scene, x, 0, '', 16, PALE);
+    t.setVisible(false);
+    fitBanner(t, message, maxW);
+    var w = Math.min(maxW, Math.max(280, Math.ceil(t.width + 40)));
+    var h = Math.max(46, Math.ceil(t.height + 22));
+    var y = Math.round(anchorBottom + 8 + h / 2);
+    var g = panel(scene, x, y, w, h);
+    g.setDepth(4);
+    t.setPosition(x, y).setDepth(5).setVisible(true);
+    t._bannerW = maxW;
+    return { g: g, text: t, bottom: y + h / 2, y: y };
+  }
+  function linkCopied(scene, container) {
+    if (container._copied) container._copied.destroy();
+    var hold = scene.add.container(VW / 2, 72);
+    var t = txt(scene, 0, 0, 'Link copied', 20, CYAN);
+    var w = Math.ceil(t.width + 32), h = Math.ceil(t.height + 14);
+    var g = scene.add.graphics();
+    g.fillStyle(0x100a1c, 0.94).fillRoundedRect(-w / 2, -h / 2, w, h, 8);
+    g.lineStyle(2, 0xb07a2a, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 8);
+    hold.add([g, t]);
+    container.add(hold);
+    container.bringToTop(hold);
+    container._copied = hold;
+    scene.tweens.add({ targets: hold, alpha: 0, delay: 1000, duration: 320, onComplete: function () { if (hold.active) hold.destroy(); } });
+  }
+  function shareDaily(scene, container, r) {
+    if (!window.EchoChallenge || !window.EchoDaily) return;
+    var nick = (window.BoardApi && BoardApi.nick) || {};
+    var composed = nick.avatar ? (nick.avatar + ' ' + (nick.nickname || '')) : (nick.nickname || '');
+    var today = EchoDaily.londonDate(new Date());
+    EchoChallenge.shareChallenge({
+      protocol: location.protocol,
+      origin: location.origin,
+      pathname: location.pathname,
+      date: r.date,
+      today: today,
+      score: r.score,
+      nick: composed,
+      lists: challengeLists(),
+      avatars: challengeAvatars(),
+      portal: window.PORTAL || (window.Portal && window.Portal.TARGET) || '',
+      navigator: navigator
+    }).then(function (res) {
+      if (res && res.method === 'copy' && res.ok && container.active) linkCopied(scene, container);
+    }, function () {});
+  }
   function starShape(g, x, y, r, filled) {
     var pts = [];
     for (var i = 0; i < 8; i++) { var a = -Math.PI / 2 + i * Math.PI / 4, rr = i % 2 ? r * 0.42 : r; pts.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr }); }
@@ -1727,27 +1792,32 @@
           Snd.play('star', 0.45, 1 + k * 0.08);
         });
       })(i);
-      c.add(txt(this, VW / 2, y + 132, 'SCORE  ' + r.score, 26, GOLD, 'Jacquard'));
-      var earnedLine = 'Time  ' + fmtTime(r.frames) + '    ·    Swift under  ' + fmtTime(r.parFrames || 0) + '    ·    Echoes  ' + r.used;
+      var scoreT = txt(this, VW / 2, y + 132, 'SCORE  ' + r.score, 26, GOLD, 'Jacquard');
+      c.add(scoreT);
+      var dot = UI.portrait ? '  ·  ' : '    ·    ';
+      var earnedLine = 'Time  ' + fmtTime(r.frames) + dot + 'Swift under  ' + fmtTime(r.parFrames || 0) + dot + 'Echoes  ' + r.used;
       if (r.embersGained) earnedLine += '    ·    +' + r.embersGained + ' Embers';
       if (r.xpGained) earnedLine += '    ·    +' + r.xpGained + ' XP';
-      var earnedT = txt(this, VW / 2, y + 156, earnedLine, 13, PALE);
+      var earnedT = txt(this, VW / 2, 0, earnedLine, 13, PALE);
       earnedT.setWordWrapWidth(pw - 36);
+      earnedT.y = Math.round(scoreT.y + scoreT.height / 2 + 10 + earnedT.height / 2);
       c.add(earnedT);
-      var boardHead = y + 182;
+      var boardHead = Math.round(earnedT.y + earnedT.height / 2 + 20);
       if (r.unlocks && r.unlocks.length) {
-        var ul = txt(this, VW / 2, y + 178, 'Unlocked  ' + r.unlocks.map(function (u) { return u.name; }).join('  ·  '), 14, CYAN);
+        var ul = txt(this, VW / 2, 0, 'Unlocked  ' + r.unlocks.map(function (u) { return u.name; }).join('  ·  '), 14, CYAN);
         ul.setWordWrapWidth(pw - 40);
+        ul.y = Math.round(earnedT.y + earnedT.height / 2 + 8 + ul.height / 2);
         c.add(ul);
-        boardHead = y + 202;
+        boardHead = Math.round(ul.y + ul.height / 2 + 18);
       }
       c.add(txt(this, VW / 2, boardHead, "Today's ledger", 18, GOLD, 'Jacquard'));
       var boardT = txt(this, VW / 2, boardHead + 46, "Opening today's board…", 14, PALE);
       boardT.setWordWrapWidth(pw - 48);
       c.add(boardT);
       var gift = r.unlocks && r.unlocks.length;
-      var by = top + ph - (gift ? 78 : 58);
-      var note = txt(this, VW / 2, by - 28, '', 12, DIM);
+      var stacked = !!UI.portrait;
+      var by = top + ph - (gift ? 78 : 58) - (stacked ? 46 : 0);
+      var note = txt(this, VW / 2, stacked ? by - 96 : by - 42, '', 12, DIM);
       note.setWordWrapWidth(pw - 36);
       c.add(note);
       if (r.practice) note.setText('Practice. This run is not on the board.');
@@ -1766,9 +1836,19 @@
           }).join('\n'));
         });
       } else boardT.setText("Today's board is quiet.");
-      c.add(button(this, VW / 2, by, Math.min(260, pw - 70), 36, 'Practice', function () {
-        gs.goTo('Game', { daily: true, practice: true, date: gs.dailyDate, instant: true });
-      }, { size: 15, color: GOLD }));
+      var challengeBtn = function () { shareDaily(self, c, r); };
+      if (stacked) {
+        c.add(button(this, VW / 2, by - 46, Math.min(300, pw - 48), 38, 'Challenge a friend', challengeBtn, { size: 16, color: GOLD }));
+        c.add(button(this, VW / 2, by, Math.min(260, pw - 70), 36, 'Practice', function () {
+          gs.goTo('Game', { daily: true, practice: true, date: gs.dailyDate, instant: true });
+        }, { size: 15, color: GOLD }));
+      } else {
+        var half = Math.min(250, Math.floor((pw - 56) / 2));
+        c.add(button(this, VW / 2 - half / 2 - 6, by, half, 36, 'Practice', function () {
+          gs.goTo('Game', { daily: true, practice: true, date: gs.dailyDate, instant: true });
+        }, { size: 15, color: GOLD }));
+        c.add(button(this, VW / 2 + half / 2 + 6, by, half, 36, 'Challenge a friend', challengeBtn, { size: 14, color: GOLD }));
+      }
       c.add(button(this, VW / 2 - (gift ? 92 : 0), by + 42, gift ? 140 : 170, 34, 'Main menu', function () { gs.goTo('Title'); }, { size: 15 }));
       if (gift) {
         c.add(button(this, VW / 2 + 92, by + 42, 140, 34, 'Wardrobe', function () {
@@ -2078,19 +2158,32 @@
       txt(this, tx, ornY + 24, 'THE  THORNBOUND  CITADEL', UI.portrait ? 16 : 20, PALE);
       var tag = txt(this, tx, ornY + 52, 'Where you fall, an Echo turns to stone. Climb upon your past.', 15, DIM);
       tag.setWordWrapWidth(Math.min(560, VW - 36));
+      var launch = window.EchoChallenge && EchoChallenge.current ? EchoChallenge.current() : null;
+      var cursor = UI.portrait ? ornY + 88 : ornY + 64;
+      if (launch) {
+        if (!UI.portrait) tag.setVisible(false);
+        var plate = challengePlate(this, tx, UI.portrait ? (ornY + 78) : (ornY + 40), Math.min(UI.portrait ? VW - 28 : 540, VW - 24), EchoChallenge.bannerText(launch.score, launch.nick, challengeLists(), challengeAvatars()));
+        this._challengeText = plate.text;
+        cursor = plate.bottom + (UI.portrait ? 8 : 6);
+        EchoChallenge.onChange = function () {
+          var live = EchoChallenge.current();
+          if (!live || !self._challengeText || !self._challengeText.active) return;
+          fitBanner(self._challengeText, EchoChallenge.bannerText(live.score, live.nick, challengeLists(), challengeAvatars()), self._challengeText._bannerW || (VW - 28));
+        };
+      }
       var cont = Save.data.unlocked > 1 || Object.keys(Save.data.stars).length;
       var bw = Math.min(300, VW - 48);
       var gap = UI.portrait ? 8 : 4;
-      var cursor = UI.portrait ? ornY + 88 : ornY + 64;
       function row(h) { var c = cursor + h / 2; cursor += h + gap; return c; }
       function bh(land, port) { return UI.portrait ? port : land; }
       var dailyDate = window.EchoDaily ? EchoDaily.londonDate(new Date()) : '';
       var dailyNum = window.EchoDaily ? EchoDaily.dayNumber(dailyDate) : 1;
       var dailyPeek = window.EchoDaily ? EchoDaily.peek(dailyDate) : { consumed: false };
       var dailyLabel = 'Daily #' + dailyNum + (dailyPeek.consumed ? '   ·   Practice' : '');
-      button(this, tx, row(bh(42, 44)), bw, bh(42, 44), cont ? 'Continue' : 'Begin', function () {
-        var next = Math.min(LEVELS.length - 1, Save.data.unlocked - 1);
-        fadeTo(self, 'Game', { level: next });
+      button(this, tx, row(bh(42, 44)), bw, bh(42, 44), launch ? 'Beat it' : (cont ? 'Continue' : 'Begin'), function () {
+        var live = window.EchoChallenge && EchoChallenge.current && EchoChallenge.current();
+        if (live) fadeTo(self, 'Game', { daily: true, date: live.date });
+        else fadeTo(self, 'Game', { level: Math.min(LEVELS.length - 1, Save.data.unlocked - 1) });
       }, { size: 22, color: GOLD });
       button(this, tx, row(bh(36, 40)), bw, bh(36, 40), dailyLabel, function () {
         fadeTo(self, 'Game', { daily: true });
@@ -2126,7 +2219,11 @@
       this.cameras.main.fadeIn(500, 5, 3, 10);
       if (this.sound.locked) this.sound.once('unlocked', function () { Snd.musicFor('music_menu', self); }); else Snd.musicFor('music_menu', this);
       if (this.showCredits) this.time.delayedCall(300, function () { openCredits(self); });
-      this.input.keyboard.once('keydown-ENTER', function () { fadeTo(self, 'Game', { level: Math.min(LEVELS.length - 1, Save.data.unlocked - 1) }); });
+      this.input.keyboard.once('keydown-ENTER', function () {
+        var live = window.EchoChallenge && EchoChallenge.current && EchoChallenge.current();
+        if (live) fadeTo(self, 'Game', { daily: true, date: live.date });
+        else fadeTo(self, 'Game', { level: Math.min(LEVELS.length - 1, Save.data.unlocked - 1) });
+      });
       if (window.EchoNav) EchoNav.sync();
     },
     update: function (time, delta) {
@@ -2916,6 +3013,14 @@
       EchoShop.installFourfoldListener(window, null, refreshOpenCrest);
     }
     if (window.BoardApi) BoardApi.boot();
+    if (window.EchoChallenge && window.EchoDaily) {
+      var refreshChallenge = function () {
+        EchoChallenge.prepare(location.search, EchoDaily.londonDate(new Date()), challengeLists(), challengeAvatars());
+        if (typeof EchoChallenge.onChange === 'function') EchoChallenge.onChange();
+      };
+      refreshChallenge();
+      if (window.BoardApi && BoardApi.ready && BoardApi.ready.then) BoardApi.ready.then(refreshChallenge, refreshChallenge);
+    }
     window.EchoNav = {
       sync: function () {
         if (!window.Portal || !window.game) return;
