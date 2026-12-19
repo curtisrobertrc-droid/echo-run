@@ -1231,10 +1231,22 @@
       this.cameras.main.fadeOut(220, 5, 3, 10);
       this.cameras.main.once('camerafadeoutcomplete', function () { self.scene.restart(data); });
     },
+    // Phaser counts retired particles toward maxParticles, so explode becomes a no-op
+    // once a sacrifice has filled the pool. For this burst, only the living ones count.
+    soulBurst: function (n, x, y) {
+      var fx = this.fxSoul;
+      if (!fx) return;
+      var prev = fx.atLimit;
+      if (typeof prev === 'function' && fx.dead && fx.dead.length) {
+        fx.atLimit = function () { return this.alive.length >= (this.maxParticles || n); };
+      }
+      fx.explode(n, x, y);
+      if (prev) fx.atLimit = prev;
+    },
     releaseLast: function () {
       if (this.mode !== 'play' || !this.world.echoes.length) return;
       var e = this.world.echoes[this.world.echoes.length - 1], v = this.echoViews[e.id];
-      if (v) this.fxSoul.explode(14, e.x + 6, e.y + 15);
+      if (v) this.soulBurst(14, e.x + 6, e.y + 15);
       this.world.releaseLastEcho(); this.world.newAttempt(); this.acc = 0;
       this.syncAll(true); this.spawnFx(false); Snd.play('whoosh', 0.4);
       this.hud.toast('Echo released'); this.hud.refresh();
@@ -1422,6 +1434,9 @@
       case 'pause': g.fillRect(-s * 0.35, -s * 0.45, s * 0.25, s * 0.9); g.fillRect(s * 0.1, -s * 0.45, s * 0.25, s * 0.9); break;
       case 'restart': g.beginPath(); g.arc(0, 0, s * 0.42, Phaser.Math.DegToRad(-60), Phaser.Math.DegToRad(250), false); g.strokePath();
         g.fillTriangle(s * 0.12, -s * 0.62, s * 0.42, -s * 0.36, s * 0.08, -s * 0.2); break;
+      case 'undo': // same stroke as restart, mirrored so the arrow returns
+        g.beginPath(); g.arc(0, 0, s * 0.42, Phaser.Math.DegToRad(240), Phaser.Math.DegToRad(-70), true); g.strokePath();
+        g.fillTriangle(-s * 0.12, -s * 0.62, -s * 0.42, -s * 0.36, -s * 0.08, -s * 0.2); break;
       case 'hint': g.lineStyle(s * 0.16, col || 0xe9dcff, 1); g.beginPath(); g.arc(0, -s * 0.16, s * 0.24, Phaser.Math.DegToRad(200), Phaser.Math.DegToRad(80), false); g.strokePath();
         g.fillRect(-s * 0.08, s * 0.02, s * 0.16, s * 0.18); g.fillRect(-s * 0.08, s * 0.3, s * 0.16, s * 0.15); break;
       case 'left': g.fillTriangle(-s * 0.4, 0, s * 0.25, -s * 0.42, s * 0.25, s * 0.42); break;
@@ -1446,14 +1461,59 @@
         g.lineBetween(s * 0.4, -s * 0.32, -s * 0.05, s * 0.32); break;
     }
   }
+  function paintIconButton(btn, kind, opt) {
+    opt = opt || {};
+    var r = btn.radius;
+    var col = opt.color == null ? 0xe9dcff : opt.color;
+    var ring = opt.ring == null ? 0xb07a2a : opt.ring;
+    var ringA = opt.ringAlpha == null ? 1 : opt.ringAlpha;
+    var fill = opt.fill == null ? 0x1a1230 : opt.fill;
+    var fillA = opt.fillAlpha == null ? 0.85 : opt.fillAlpha;
+    var g = btn.list[0], ig = btn.list[1];
+    g.clear();
+    g.fillStyle(0x000000, 0.35).fillCircle(2, 3, r);
+    g.fillStyle(fill, fillA).fillCircle(0, 0, r);
+    g.lineStyle(2, ring, ringA).strokeCircle(0, 0, r);
+    ig.clear();
+    icon(ig, kind, r * 0.9, col);
+    btn.kind = kind;
+  }
   function iconButton(scene, x, y, r, kind, cb) {
-    var c = scene.add.container(x, y), g = scene.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillCircle(2, 3, r); g.fillStyle(0x1a1230, 0.85).fillCircle(0, 0, r); g.lineStyle(2, 0xb07a2a, 1).strokeCircle(0, 0, r);
-    var ig = scene.add.graphics(); icon(ig, kind, r * 0.9);
-    c.add([g, ig]); c.setSize(r * 2, r * 2); c.setInteractive({ useHandCursor: true });
+    var c = scene.add.container(x, y), g = scene.add.graphics(), ig = scene.add.graphics();
+    c.radius = r;
+    c.add([g, ig]);
+    paintIconButton(c, kind);
+    c.setSize(r * 2, r * 2); c.setInteractive({ useHandCursor: true });
     c.on('pointerdown', function () { scene.tweens.add({ targets: c, scale: 0.9, duration: 60, yoyo: true }); });
     c.on('pointerup', function () { Snd.play('uiselect', 0.4); cb(); });
     return c;
+  }
+  // Five top-right actions, right-aligned. Shrinks to stay clear of the chamber title,
+  // and drops under the title only when a long line still reaches the row.
+  function hudButtonRow(labelRight) {
+    var n = 5;
+    var gap = UI.portrait ? 6 : 8;
+    var pad = UI.portrait ? 8 : 10;
+    var clearance = 14;
+    var r = UI.portrait ? 22 : 24;
+    var minR = 16;
+    var limit = (labelRight || 0) + clearance;
+    function leftEdge(rad, g) { return VW - pad - (n * rad * 2 + (n - 1) * g); }
+    if (leftEdge(r, gap) < limit) gap = 4;
+    if (leftEdge(r, gap) < limit) {
+      var avail = VW - pad - limit;
+      var d = Math.floor((avail - (n - 1) * gap) / n);
+      r = Math.max(minR, Math.floor(d / 2));
+    }
+    var dropped = leftEdge(r, gap) < limit;
+    if (dropped) {
+      r = UI.portrait ? 20 : 24;
+      gap = UI.portrait ? 6 : 8;
+      if (leftEdge(r, gap) < 8) r = Math.max(16, Math.floor((VW - pad - 8 - (n - 1) * gap) / (n * 2)));
+    }
+    var xs = [], x = VW - pad - r, i;
+    for (i = 0; i < n; i++) { xs.unshift(Math.round(x)); x -= r * 2 + gap; }
+    return { r: r, y: 40, xs: xs, dropped: dropped };
   }
   function isTouch() { return (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window; }
 
@@ -1477,12 +1537,19 @@
       this.lblUsed = this.add.text(22, 98, '', { fontFamily: 'DotGothic', fontSize: '14px', color: PALE }).setShadow(2, 2, '#000', 0, true, true);
       this.emberPlate = this.add.graphics().setDepth(5);
       this.lblEmbers = txt(this, 28, 122, '', 16, GOLD).setOrigin(0, 0.5).setDepth(6);
-      // buttons
-      var br = UI.portrait ? 22 : 24, by = 40;
-      this.btnPause = iconButton(this, VW - br - 8, by, br, 'pause', function () { self.togglePause(true); });
-      this.btnMute = iconButton(this, VW - (br + 8) * 2 - 4, by, br, Save.data.muted ? 'mute' : 'sound', function () { Snd.toggleMute(); self.syncMute(); });
-      this.btnRestart = iconButton(this, VW - (br + 8) * 3 - 8, by, br, 'restart', function () { gs.restartChamber(); });
-      this.btnHint = iconButton(this, VW - (br + 8) * 4 - 12, by, br, 'hint', function () { self.showHint(); });
+      // hint, undo, restart, mute, pause — clear of the chamber title
+      var labelRight = Math.max(this.lblWing.x + this.lblWing.width, this.lblName.x + this.lblName.width);
+      var row = hudButtonRow(labelRight);
+      var br = row.r, by = row.y;
+      if (row.dropped) {
+        var titleBottom = Math.max(this.lblWing.y + this.lblWing.height, this.lblName.y + this.lblName.height);
+        by = Math.round(titleBottom + br + 8);
+      }
+      this.btnHint = iconButton(this, row.xs[0], by, br, 'hint', function () { self.showHint(); });
+      this.btnUndo = iconButton(this, row.xs[1], by, br, 'undo', function () { gs.releaseLast(); });
+      this.btnRestart = iconButton(this, row.xs[2], by, br, 'restart', function () { gs.restartChamber(); });
+      this.btnMute = iconButton(this, row.xs[3], by, br, Save.data.muted ? 'mute' : 'sound', function () { Snd.toggleMute(); self.syncMute(); });
+      this.btnPause = iconButton(this, row.xs[4], by, br, 'pause', function () { self.togglePause(true); });
       this.flashR = this.add.rectangle(0, 0, VW, VH, 0xff3040, 0).setOrigin(0).setDepth(9);
       // toast
       this.toastT = txt(this, VW / 2, UI.portrait ? 150 : 96, '', 20, CYAN).setAlpha(0);
@@ -1496,9 +1563,13 @@
     },
     syncMute: function () {
       if (!this.btnMute) return;
-      var ig = this.btnMute.list && this.btnMute.list[1];
-      if (!ig) return;
-      ig.clear(); icon(ig, Save.data.muted ? 'mute' : 'sound', 22 * 0.9);
+      paintIconButton(this.btnMute, Save.data.muted ? 'mute' : 'sound');
+    },
+    syncUndo: function () {
+      if (!this.btnUndo) return;
+      var on = !!(this.gs.world && this.gs.world.echoes.length);
+      if (on) paintIconButton(this.btnUndo, 'undo', { color: 0x8ff3ff, ring: 0x8ff3ff, fill: 0x123038, fillAlpha: 0.95 });
+      else paintIconButton(this.btnUndo, 'undo', { color: 0x5a4a7a, ring: 0x6e5a32, ringAlpha: 0.55, fill: 0x120e1c, fillAlpha: 0.72 });
     },
     hitFlash: function () {
       var r = this.flashR; if (!r) return;
@@ -1602,6 +1673,7 @@
           this.emberPlate.lineStyle(1, 0xd89a3a, 0.85).strokeRoundedRect(16, 110, pw, ph, 6);
         }
       }
+      this.syncUndo();
     },
     toast: function (s) {
       var t = this.toastT; t.setText(s); this.tweens.killTweensOf(t); t.setAlpha(0).setY(104);
